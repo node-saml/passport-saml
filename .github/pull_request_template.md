@@ -1,18 +1,28 @@
-# Description
+<!--
+Keep this short enough to read in a minute. The title goes in the changelog: say what changes for
+someone using the library.
 
-Thank you for taking the time to create a PR to support this community-maintained project. We are all volunteers here, so features are only added by contributers like you. Please also be patient while the maintainers work to review your proposed changes for quality and effacy.
+Delete any section that doesn't apply. Leave out what the diff and CI already show: a tour of the
+files, a list of the tests, how you found the problem.
+-->
 
-Please include a _summary of the change_ and, where appropriate, _which issue is addressed_.
+## Problem
 
-Your description should also include a _comment about the use-case_ for this change, including what systems you may be interfacing with that require this change. This will help future users know how this library is being used in the wild and how well supported it is.
+<!-- What goes wrong or can't be done, and who it affects. One to three sentences. "Fixes #123" if there is an issue. -->
 
-If the change involves the SAML specification, please _include a link to the relavent part(s) of the SAML specificaiton_. Doing so speeds up the review process and helps the maintainers make sure that this project remains spec-compliant. You might start [here](https://www.oasis-open.org/standards#samlv2.0) to find the part of the specificaiton that relates to this PR.
+## Change
 
-_Please include tests._ Doing so will ensure that the changes made in this PR are not undone or otherwise corrupted by future changes.
+<!-- What the library does differently now. Add a reason only for a choice a reviewer would question. -->
 
-# Checklist:
+## Compatibility
 
-- Issue Addressed: [ ]
-- Link to SAML spec: [ ]
-- Tests included? [ ]
-- Documentation updated? [ ]
+<!-- Patch, minor, or major? What would an existing caller notice? -->
+
+## SAML specification
+
+<!-- The document, section, and link that this follows. -->
+
+## Checklist
+
+- [ ] A test fails without this change
+- [ ] `README.md` covers any new or changed option or behavior

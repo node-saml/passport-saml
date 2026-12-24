@@ -1,39 +1,34 @@
 ---
 name: Bug report
-about: Create a report to help us improve
-title: "[BUG]"
+about: Something doesn't work as documented or as SAML 2.0 specifies
+title: ""
 labels: bug
 assignees: ""
 ---
 
-Thanks for submitting a bug report to help us improve.
+<!--
+Is it a vulnerability? Don't post it here. Report it privately:
+https://github.com/node-saml/passport-saml/security/advisories/new
 
-If you have a support question about how to use the module, no one is monitoring the issues to answer those. Consider posting on StackOverflow instead using the "passport-saml" tag or using [GitHub Discussions](https://github.com/node-saml/passport-saml/discussions).
+Give the facts, briefly. Leave out background, guesses, and anything you haven't confirmed.
+Remove private keys and personal data from what you paste.
+-->
 
-## Spec-driven development
+## What happens
 
-This project is focused on compliance with the SAML 2.0 specification. For any bug report that
-involves the SAML spec, please link to the related parts of the spec and quote the passages too.
+<!-- One or two sentences, and the exact error message if there is one. -->
 
-Start here: http://saml.xml.org/saml-specifications
+## What should happen
 
-You might also check the spec to confirm that it doesn't address your particular bug and mention
-that you found no references in the spec concerning your issue.
+<!-- One sentence. If the SAML specification requires it, give the document, section, and link. -->
 
-## Community development model
+## How to reproduce
 
-`passport-saml` is maintained by a number of current users. There is no author or primary maintainer
-waiting to write your tests and documentation for you. To increase the odds that your issue
-is promptly dealt with, consider a pull request to address the issue that includes test coverage
-and updated documentation.
+<!-- The smallest code, options, and request that show it. A failing test is best. -->
 
-**To Reproduce**
-Steps to reproduce the behavior. Ideally, expressesd through an automated test.
+## Versions
 
-**Expected behavior**
-A clear and concise description of what you expected to happen.
-
-**Environment**
-
-- Node.js version:
-- `passport-saml` version:
+- `@node-saml/passport-saml`:
+- `@node-saml/node-saml`, as installed:
+- Node.js:
+- Identity provider:
