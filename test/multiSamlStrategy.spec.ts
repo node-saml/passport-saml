@@ -493,6 +493,174 @@ describe("MultiSamlStrategy()", function () {
     });
   });
 
+  describe("options inherited from a class", function () {
+    const requiredOptions = {
+      idpCert: FAKE_CERT,
+      issuer: "onesaml_login",
+      callbackUrl: "https://www.example.com",
+    };
+    class Provider {
+      get idpIssuer(): string | undefined {
+        return "https://idp.example.com";
+      }
+    }
+    const loginStart = { query: {}, body: {} } as unknown as RequestWithUser;
+    let authenticateStub: sinon.SinonStub;
+    let logoutStub: sinon.SinonStub;
+    let metadataStub: sinon.SinonStub;
+
+    beforeEach(function () {
+      authenticateStub = sinon.stub(AbstractStrategy.prototype, "authenticate");
+      logoutStub = sinon.stub(AbstractStrategy.prototype, "logout");
+      metadataStub = sinon.stub(SAML.prototype, "generateServiceProviderMetadata").returns("");
+    });
+
+    afterEach(function () {
+      authenticateStub.restore();
+      logoutStub.restore();
+      metadataStub.restore();
+    });
+
+    function createStrategy(
+      samlOptions: Partial<PassportSamlConfig>,
+      constructorOptions: Partial<PassportSamlConfig> = {},
+    ) {
+      return new MultiSamlStrategy(
+        {
+          ...requiredOptions,
+          ...constructorOptions,
+          getSamlOptions: (req, fn) => fn(null, samlOptions),
+        },
+        noop,
+        noop,
+      );
+    }
+
+    it("uses those from getSamlOptions to authenticate", function () {
+      createStrategy(new Provider()).authenticate(loginStart, {});
+
+      const { options } = authenticateStub.firstCall.thisValue._saml;
+      expect(options.idpIssuer).to.equal("https://idp.example.com");
+    });
+
+    it("uses the value of the nearest class", function () {
+      class RenamedProvider extends Provider {
+        get idpIssuer() {
+          return "https://renamed.example.com";
+        }
+      }
+      createStrategy(new RenamedProvider()).authenticate(loginStart, {});
+
+      const { options } = authenticateStub.firstCall.thisValue._saml;
+      expect(options.idpIssuer).to.equal("https://renamed.example.com");
+    });
+
+    it("uses those from getSamlOptions to log out", function () {
+      createStrategy(new Provider()).logout(loginStart, noop);
+
+      const { options } = logoutStub.firstCall.thisValue._saml;
+      expect(options.idpIssuer).to.equal("https://idp.example.com");
+    });
+
+    it("uses those from getSamlOptions to generate metadata", function () {
+      createStrategy(new Provider()).generateServiceProviderMetadata(loginStart, null, null, noop);
+
+      const { options } = metadataStub.firstCall.thisValue;
+      expect(options.idpIssuer).to.equal("https://idp.example.com");
+    });
+
+    it("uses those given to the constructor", function () {
+      class StrategyConfig extends Provider {
+        get name() {
+          return "custom";
+        }
+        get passReqToCallback() {
+          return true;
+        }
+        getSamlOptions(req: express.Request, fn: StrategyOptionsCallback) {
+          fn(null, requiredOptions);
+        }
+      }
+      const strategy = new MultiSamlStrategy(new StrategyConfig(), noop, noop);
+      strategy.authenticate(loginStart, {});
+
+      expect(strategy.name).to.equal("custom");
+      expect(strategy._passReqToCallback).to.equal(true);
+      const { options } = authenticateStub.firstCall.thisValue._saml;
+      expect(options.idpIssuer).to.equal("https://idp.example.com");
+    });
+
+    it("calls an inherited method on the instance it comes from", function () {
+      class ProviderWithIds extends Provider {
+        #prefix = "_custom";
+        generateUniqueId() {
+          return `${this.#prefix}_id`;
+        }
+      }
+      createStrategy(new ProviderWithIds()).authenticate(loginStart, {});
+
+      const { options } = authenticateStub.firstCall.thisValue._saml;
+      expect(options.generateUniqueId()).to.equal("_custom_id");
+    });
+
+    it("calls an inherited getSamlOptions on the instance it comes from", function () {
+      class StrategyConfig {
+        #samlOptions = requiredOptions;
+        getSamlOptions(req: express.Request, fn: StrategyOptionsCallback) {
+          fn(null, this.#samlOptions);
+        }
+      }
+      new MultiSamlStrategy(new StrategyConfig(), noop, noop).authenticate(loginStart, {});
+
+      const { options } = authenticateStub.firstCall.thisValue._saml;
+      expect(options.issuer).to.equal("onesaml_login");
+    });
+
+    it("keeps the constructor's value where an inherited one is undefined", function () {
+      class ProviderWithoutIdpIssuer extends Provider {
+        get idpIssuer() {
+          return undefined;
+        }
+      }
+      createStrategy(new ProviderWithoutIdpIssuer(), {
+        idpIssuer: "https://shared.example.com",
+      }).authenticate(loginStart, {});
+
+      const { options } = authenticateStub.firstCall.thisValue._saml;
+      expect(options.idpIssuer).to.equal("https://shared.example.com");
+    });
+
+    it("reports an inherited setting that needs a shared cacheProvider", function () {
+      class ReplayRejectingProvider extends Provider {
+        get rejectReplayedAssertions() {
+          return true;
+        }
+      }
+      const strategy = createStrategy(new ReplayRejectingProvider());
+      const errorStub = sinon.stub(strategy, "error");
+      strategy.authenticate(loginStart, {});
+
+      sinon.assert.calledOnce(errorStub);
+      expect(errorStub.firstCall.args[0].message).to.contain("for rejectReplayedAssertions: true");
+      sinon.assert.notCalled(authenticateStub);
+    });
+
+    it("passes an error thrown by a getter to error()", function () {
+      class FailingProvider extends Provider {
+        get idpIssuer(): string {
+          throw new Error("My getter error");
+        }
+      }
+      const strategy = createStrategy(new FailingProvider());
+      const errorStub = sinon.stub(strategy, "error");
+      strategy.authenticate(loginStart, {});
+
+      sinon.assert.calledOnce(errorStub);
+      expect(errorStub.firstCall.args[0].message).to.equal("My getter error");
+      sinon.assert.notCalled(authenticateStub);
+    });
+  });
+
   describe("shared cacheProvider", function () {
     const samlOptions = {
       idpCert: FAKE_CERT,

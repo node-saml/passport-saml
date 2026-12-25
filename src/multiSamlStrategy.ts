@@ -52,6 +52,30 @@ function missingSharedCacheError(
   );
 }
 
+// Object spread skips what a config inherits from its class, such as getters. Copying everything
+// inherited, not a list of known options, keeps one that only a newer `node-saml` knows from being
+// dropped without an error. Methods are bound, since `node-saml` calls them on its own copy of the
+// options, where a private field of the class would be missing.
+function readOptions<T extends object>(config: T): T {
+  const options = { ...config };
+  for (
+    let prototype = Object.getPrototypeOf(config);
+    prototype != null && prototype !== Object.prototype;
+    prototype = Object.getPrototypeOf(prototype)
+  ) {
+    for (const name of Object.getOwnPropertyNames(prototype) as (keyof T)[]) {
+      if (name in options) {
+        continue;
+      }
+      const value = config[name];
+      if (value !== undefined) {
+        options[name] = typeof value === "function" ? value.bind(config) : value;
+      }
+    }
+  }
+  return options;
+}
+
 export class MultiSamlStrategy extends AbstractStrategy {
   static readonly newSamlProviderOnConstruct = false;
   _options: PassportSamlConfig & MultiStrategyConfig;
@@ -74,9 +98,7 @@ export class MultiSamlStrategy extends AbstractStrategy {
     // Force the type on this since we've disabled `newOnConstruct`
     // so the `SAML` constructor will not be called at this time
     // and there are defaults for all `strategy`-required options.
-    const samlConfig = {
-      ...options,
-    } as PassportSamlConfig & MultiStrategyConfig;
+    const samlConfig = readOptions(options) as PassportSamlConfig & MultiStrategyConfig;
 
     super(samlConfig, signonVerify, logoutVerify);
     this._options = samlConfig;
@@ -88,19 +110,16 @@ export class MultiSamlStrategy extends AbstractStrategy {
         return this.error(err);
       }
 
-      const cacheError = missingSharedCacheError(req, options, {
-        ...this._options,
-        ...samlOptions,
-      });
-      if (cacheError != null) {
-        return this.error(cacheError);
-      }
-
       // `getSamlOptions` may call back from a callback of its own, where a throw would escape
       // passport and crash the process, so an invalid configuration is reported instead.
       let samlService: SAML;
       try {
-        samlService = new SAML({ ...this._options, ...samlOptions });
+        const samlConfig = { ...this._options, ...readOptions(samlOptions ?? {}) };
+        const cacheError = missingSharedCacheError(req, options, samlConfig);
+        if (cacheError != null) {
+          throw cacheError;
+        }
+        samlService = new SAML(samlConfig);
       } catch (error) {
         return this.error(error as Error);
       }
@@ -121,7 +140,7 @@ export class MultiSamlStrategy extends AbstractStrategy {
 
       let samlService: SAML;
       try {
-        samlService = new SAML(Object.assign({}, this._options, samlOptions));
+        samlService = new SAML({ ...this._options, ...readOptions(samlOptions ?? {}) });
       } catch (error) {
         return callback(error as Error);
       }
@@ -149,7 +168,7 @@ export class MultiSamlStrategy extends AbstractStrategy {
       // The callback is called outside the `try`, so a throw from it is not reported to it again.
       let metadata: string;
       try {
-        const samlService = new SAML(Object.assign({}, this._options, samlOptions));
+        const samlService = new SAML({ ...this._options, ...readOptions(samlOptions ?? {}) });
         const strategy = Object.assign({}, this, { _saml: samlService });
         Object.setPrototypeOf(strategy, this);
         metadata = this._generateServiceProviderMetadata.call(

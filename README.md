@@ -162,6 +162,11 @@ your own lookup. Call `done(null, options)` with that provider's configuration, 
 options are merged over the ones passed to `MultiSamlStrategy`, so settings shared by every provider
 can go in the constructor. `callbackUrl`, `issuer` and `idpCert` must be set after the merge.
 
+Either set of options can be an instance of a class with getters. Every property it inherits is
+read, and one that is `undefined` counts as not set. Pass the instance itself: spreading it into a
+new object, as the `cacheProvider` example below does with plain options, drops what it inherits.
+Give the class a `cacheProvider` getter instead.
+
 `MultiSamlStrategy` builds a new `node-saml` `SAML` instance from the merged options for each
 request. If those options have no `cacheProvider`, each instance starts with its own empty in-memory
 cache, and the callback never finds the request ID recorded when the login started. With
