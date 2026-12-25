@@ -590,6 +590,32 @@ describe("MultiSamlStrategy()", function () {
       expect(options.idpIssuer).to.equal("https://idp.example.com");
     });
 
+    it("calls an inherited method on the instance it comes from", function () {
+      class ProviderWithIds extends Provider {
+        #prefix = "_custom";
+        generateUniqueId() {
+          return `${this.#prefix}_id`;
+        }
+      }
+      createStrategy(new ProviderWithIds()).authenticate(loginStart, {});
+
+      const { options } = authenticateStub.firstCall.thisValue._saml;
+      expect(options.generateUniqueId()).to.equal("_custom_id");
+    });
+
+    it("calls an inherited getSamlOptions on the instance it comes from", function () {
+      class StrategyConfig {
+        #samlOptions = requiredOptions;
+        getSamlOptions(req: express.Request, fn: StrategyOptionsCallback) {
+          fn(null, this.#samlOptions);
+        }
+      }
+      new MultiSamlStrategy(new StrategyConfig(), noop, noop).authenticate(loginStart, {});
+
+      const { options } = authenticateStub.firstCall.thisValue._saml;
+      expect(options.issuer).to.equal("onesaml_login");
+    });
+
     it("keeps the constructor's value where an inherited one is undefined", function () {
       class ProviderWithoutIdpIssuer extends Provider {
         get idpIssuer() {

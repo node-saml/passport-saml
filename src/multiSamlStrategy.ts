@@ -54,7 +54,8 @@ function missingSharedCacheError(
 
 // Object spread skips what a config inherits from its class, such as getters. Copying everything
 // inherited, not a list of known options, keeps one that only a newer `node-saml` knows from being
-// dropped without an error.
+// dropped without an error. Methods are bound, since `node-saml` calls them on its own copy of the
+// options, where a private field of the class would be missing.
 function readOptions<T extends object>(config: T): T {
   const options = { ...config };
   for (
@@ -68,7 +69,7 @@ function readOptions<T extends object>(config: T): T {
       }
       const value = config[name];
       if (value !== undefined) {
-        options[name] = value;
+        options[name] = typeof value === "function" ? value.bind(config) : value;
       }
     }
   }
