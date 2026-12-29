@@ -85,7 +85,7 @@ const samlStrategy = new SamlStrategy(
     idpCert: readFileSync("./idp-signing-cert.pem", "utf-8"),
     idpIssuer: "https://idp.example.com/metadata", // the entity ID of the IdP
     allowUnsignedRedirectLogout: false,
-    validateInResponseTo: "always", // accept only a response to a login that this app started
+    validateInResponseTo: "always", // accept only a response to a request that this app sent
     rejectReplayedAssertions: true, // accept each assertion only once
   },
   // Sign-on: return the user the IdP authenticated
@@ -139,7 +139,7 @@ assertion by default.
   [InResponseTo](https://github.com/node-saml/node-saml/blob/master/README.md#inresponseto) section
   of the `node-saml` documentation describes the other values.
 - Both options keep IDs in a `cacheProvider`. By default, it uses the memory of the process. If more
-  than one process handles your logins, set a
+  than one process handles your logins and logouts, set a
   [shared one](https://github.com/node-saml/node-saml/blob/master/README.md#cache-provider).
 
 ### Configure strategy for multiple providers
@@ -226,16 +226,17 @@ async function getSamlOptions(req, done) {
 One `cacheProvider` passed to the `MultiSamlStrategy` constructor also works, but all providers
 share it, so a response to one provider's request passes this check at another provider's callback.
 
-When more than one process handles your logins, back the `cacheProvider` with a store they can all
-reach, such as Redis or your database. Keep the entries of each provider separate in that store, for
-example with a key prefix. It is an object with `saveAsync(key, value)`, `getAsync(key)` and
-`removeAsync(key)` methods, described by the `CacheProvider` TypeScript type. Two more methods are
-optional, and each must be one atomic operation in your store: `consumeAsync(key)` removes a key and
-returns its value, so that of two copies of a response arriving together only one is accepted, and
-`saveIfAbsentAsync(key, value, expiresAtMs)` saves a key only if it is absent and resolves to
-whether it did, which `rejectReplayedAssertions` requires. `node-saml` removes a request ID only
-when a response to it arrives, so have the store expire entries after `requestIdExpirationPeriodMs`
-(8 hours by default); otherwise the IDs of abandoned logins stay forever.
+When more than one process handles your logins and logouts, back the `cacheProvider` with a store
+they can all reach, such as Redis or your database. Keep the entries of each provider separate in
+that store, for example with a key prefix. It is an object with `saveAsync(key, value)`,
+`getAsync(key)` and `removeAsync(key)` methods, described by the `CacheProvider` TypeScript type.
+Two more methods are optional, and each must be one atomic operation in your store:
+`consumeAsync(key)` removes a key and returns its value, so that of two copies of a response
+arriving together only one is accepted, and `saveIfAbsentAsync(key, value, expiresAtMs)` saves a key
+only if it is absent and resolves to whether it did, which `rejectReplayedAssertions` requires.
+`node-saml` removes a request ID only when a response to it arrives, so have the store expire
+entries after `requestIdExpirationPeriodMs` (8 hours by default); otherwise the IDs of abandoned
+logins stay forever.
 
 ### Provide the authentication callback
 
