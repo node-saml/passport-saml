@@ -1,7 +1,6 @@
 import { Strategy as PassportStrategy } from "passport-strategy";
 import { strict as assert } from "assert";
 import * as querystring from "querystring";
-import * as url from "url";
 import { Profile, SAML } from "@node-saml/node-saml";
 import { PassportSamlConstructorConfig } from "./types";
 import {
@@ -171,7 +170,9 @@ export abstract class AbstractStrategy extends PassportStrategy {
     };
 
     if (req.query?.SAMLResponse || req.query?.SAMLRequest) {
-      const originalQuery = url.parse(req.url).query ?? "";
+      // Sliced, not parsed: a URL parser can re-encode the bytes the signature covers.
+      const queryStart = req.url.indexOf("?");
+      const originalQuery = queryStart === -1 ? "" : req.url.slice(queryStart + 1);
       const received = querystring.parse(originalQuery, "&", "=", { maxKeys: 0 });
       // The default parser of Express 4 reads `[RelayState]` as `RelayState`, which no signature
       // covers. Check this before validation, which uses up the ID of the logout request that a
@@ -212,14 +213,13 @@ export abstract class AbstractStrategy extends PassportStrategy {
 
             const RelayState =
               (req.query && req.query.RelayState) || (req.body && req.body.RelayState);
-            const host = req.headers && req.headers.host;
             if (this._saml.options.authnRequestBinding === "HTTP-POST") {
-              const data = await this._saml.getAuthorizeFormAsync(RelayState, host);
+              const data = await this._saml.getAuthorizeFormAsync(RelayState);
               const res = req.res;
               res?.send(data);
             } else {
               // Defaults to HTTP-Redirect
-              this.redirect(await this._saml.getAuthorizeUrlAsync(RelayState, host, options));
+              this.redirect(await this._saml.getAuthorizeUrlAsync(RelayState, options));
             }
           } catch (err) {
             this.error(err as Error);

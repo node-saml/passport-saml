@@ -173,6 +173,16 @@ describe("Strategy()", function () {
       expect(redirectedTo?.searchParams.get("RelayState")).to.equal("/reports/42");
     });
 
+    it("adds the additionalParams given to authenticate() to the URL", async function () {
+      const request = { headers: { host: "sp.example.com" } };
+
+      const { redirectedTo } = await authenticate(createStrategy(), request, {
+        additionalParams: { username: "user@example.com" },
+      });
+
+      expect(redirectedTo?.searchParams.get("username")).to.equal("user@example.com");
+    });
+
     it("sends a form under authnRequestBinding: HTTP-POST, with the RelayState from the body", async function () {
       const strategy = createStrategy({ authnRequestBinding: "HTTP-POST" });
 
@@ -281,6 +291,14 @@ describe("Strategy()", function () {
 
       expect(await errorFrom(authenticate(createStrategy(), request))).to.equal(
         "The parsed query has a Signature that the query string does not",
+      );
+    });
+
+    it("is rejected if the URL has it in the path, not in a query string", async function () {
+      const request = { ...redirectRequest(LOGOUT_REQUEST), url: `/callback&${LOGOUT_REQUEST}` };
+
+      expect(await errorFrom(authenticate(createStrategy(), request))).to.equal(
+        "The query string has no SAMLRequest or SAMLResponse parameter",
       );
     });
 
