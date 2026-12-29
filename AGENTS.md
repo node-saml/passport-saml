@@ -47,13 +47,15 @@ security-relevant. When goals conflict, this is the order:
 
 ## Security
 
-- **Use only what node-saml checked.** Give node-saml an incoming message exactly as it arrived. For the
+- **Use only what node-saml returns.** Never read who the user is, or anything else about the login or
+  logout, from the raw message. Give the application the profile exactly as node-saml returned it. This
+  is the most important rule here.
+- **Pass on what arrived, unchanged.** Give node-saml an incoming message exactly as it arrived. For the
   Redirect binding, that is the original encoded query string. Read every other value that came with the
-  message from the place that its binding carries it, and from nowhere else. This is the most important
-  rule here.
+  message from the place that its binding carries it, and from nowhere else.
 - **Know what a signature covers.** A Redirect binding signature covers the message, `RelayState`, and
   `SigAlg` in the query string. A POST binding signature covers nothing outside the SAML message, so
-  `RelayState` is not trusted there.
+  `RelayState` is not trusted there. Return it to the IdP, but never act on it.
 - **Reject ambiguity rather than resolving it.** When a request admits two readings, such as a message
   in both the query string and the body, refuse it. Don't pick one.
 - **Read the request before application code can change it**, such as a verify function that is given
@@ -116,7 +118,7 @@ Tests protect durable, observable behavior: what the strategy accepts, rejects, 
 gives the application. Add one whenever a change alters any of these.
 
 - Test through the public API, with a configuration and input a real caller could have. Let node-saml
-  validate a really signed message and check how the request is answered. A stub accepts anything, so
+  validate a message signed with a test key, and check how the request is answered. A stub accepts anything, so
   use one only when the real thing is not practical.
 - For a bug fix, watch the regression test fail _for the reported reason_ before applying the fix. A
   test that fails for another reason proves nothing.
