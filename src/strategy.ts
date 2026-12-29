@@ -98,7 +98,7 @@ export abstract class AbstractStrategy extends PassportStrategy {
             } else {
               this._saml.getLogoutResponseUrl(
                 profile,
-                relayState as string, // `undefined` sends none, which node-saml's type leaves out
+                relayState ?? "",
                 options,
                 userMatch,
                 redirectIfSuccess,
