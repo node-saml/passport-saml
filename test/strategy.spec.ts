@@ -12,6 +12,7 @@ import {
   PassportSamlConstructorConfig,
   RequestWithUser,
   VerifiedCallback,
+  VerifyWithoutRequest,
 } from "../src/types";
 
 const noop = () => undefined;
@@ -36,8 +37,15 @@ function findUser(profile: Profile | null, done: VerifiedCallback) {
   done(null, { name: profile?.nameID.trim() });
 }
 
-function createStrategy(options: Partial<PassportSamlConstructorConfig> = {}) {
-  return new SamlStrategy({ ...CONFIG, ...options }, findUser, findUser);
+function failToFindUser(_profile: Profile | null, done: VerifiedCallback) {
+  done(new Error("The user database is down"));
+}
+
+function createStrategy(
+  options: Partial<PassportSamlConstructorConfig> = {},
+  verify: VerifyWithoutRequest = findUser,
+) {
+  return new SamlStrategy({ ...CONFIG, ...options }, verify, verify);
 }
 
 interface Answer {
@@ -45,6 +53,7 @@ interface Answer {
   sentForm?: string;
   user?: unknown;
   passedOn?: boolean;
+  failedWith?: number;
   sessionEnded: boolean;
 }
 
@@ -59,7 +68,8 @@ function authenticate(
     strategy.redirect = (url) => resolve({ redirectedTo: new URL(url), sessionEnded });
     strategy.success = (user) => resolve({ user, sessionEnded });
     strategy.pass = () => resolve({ passedOn: true, sessionEnded });
-    strategy.fail = () => reject(new Error("The strategy called fail()"));
+    strategy.fail = (_challenge: unknown, status?: number) =>
+      resolve({ failedWith: status, sessionEnded });
     strategy.error = reject;
     const received = {
       user: { name: "some user" },
@@ -209,6 +219,14 @@ describe("Strategy()", function () {
 
       expect(logoutStatus(redirectedTo)).to.equal("urn:oasis:names:tc:SAML:2.0:status:Requester");
       expect(sessionEnded).to.equal(true);
+    });
+
+    it("is not answered if the verify function returns an error", async function () {
+      const strategy = createStrategy({}, failToFindUser);
+
+      expect(
+        await errorFrom(authenticate(strategy, redirectRequest(signed(LOGOUT_REQUEST)))),
+      ).to.equal("The user database is down");
     });
 
     it("is answered without a RelayState that only the body has", async function () {
@@ -398,6 +416,30 @@ describe("Strategy()", function () {
       const { user } = await authenticate(createStrategy(options), request);
 
       expect(user).to.deep.equal({ name: "vincent.vega@evil-corp.com" });
+    });
+
+    it("does not log in anyone if the verify function finds no user", async function () {
+      const strategy = createStrategy(options, (_profile, done) => done(null));
+      const request = postRequest(
+        "SAMLResponse",
+        "signatures/valid/response.root-signed.assertion-unsigned.xml",
+      );
+
+      expect(await authenticate(strategy, request)).to.deep.equal({
+        failedWith: 401,
+        sessionEnded: false,
+      });
+    });
+
+    it("does not log in anyone if the verify function returns an error", async function () {
+      const request = postRequest(
+        "SAMLResponse",
+        "signatures/valid/response.root-signed.assertion-unsigned.xml",
+      );
+
+      expect(
+        await errorFrom(authenticate(createStrategy(options, failToFindUser), request)),
+      ).to.equal("The user database is down");
     });
 
     it("is rejected if its signature is not valid", async function () {
