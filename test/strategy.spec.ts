@@ -258,6 +258,19 @@ describe("Strategy()", function () {
       ).to.equal("The user database is down");
     });
 
+    it("is not answered with success if the session cannot be ended", async function () {
+      const request = {
+        ...redirectRequest(signed(LOGOUT_REQUEST)),
+        logout: (done: (err: Error) => void) => {
+          setTimeout(() => done(new Error("The session store is down")), 50);
+        },
+      };
+
+      expect(await errorFrom(authenticate(createStrategy(), request))).to.equal(
+        "The session store is down",
+      );
+    });
+
     it("is answered without a RelayState that only the body has", async function () {
       const request = {
         ...redirectRequest(signed(LOGOUT_REQUEST)),
