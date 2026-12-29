@@ -479,7 +479,7 @@ describe("Strategy()", function () {
   });
 
   describe("incoming logout requests", function () {
-    // Resolves to the URL the user is redirected to.
+    // Resolves to the URL the user is redirected to, or to `undefined` if the request is passed on.
     function receive(
       request: object,
       options: Partial<PassportSamlConstructorConfig> & { idpCert: string },
@@ -508,6 +508,7 @@ describe("Strategy()", function () {
             )
           : new SamlStrategy(config, signonVerify, logoutVerify);
         strategy.redirect = (url) => resolve(new URL(url));
+        strategy.pass = () => resolve(undefined as never);
         strategy.error = reject;
         strategy.authenticate(
           {
@@ -527,13 +528,25 @@ describe("Strategy()", function () {
       );
     }
 
-    describe("Redirect-binding logout request", function () {
-      function logoutQuery(relayState?: string) {
-        const logoutRequest = `<samlp:LogoutRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_request" Version="2.0" IssueInstant="${new Date().toISOString()}"><saml:Issuer>https://idp.example.com</saml:Issuer><saml:NameID>some user</saml:NameID></samlp:LogoutRequest>`;
-        const message = encodeURIComponent(deflateRawSync(logoutRequest).toString("base64"));
+    describe("Redirect-binding logout", function () {
+      const namespaces =
+        'xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion"';
+
+      function encode(parameter: "SAMLRequest" | "SAMLResponse", xml: string, relayState?: string) {
+        const message = encodeURIComponent(deflateRawSync(xml).toString("base64"));
         return relayState == null
-          ? `SAMLRequest=${message}`
-          : `SAMLRequest=${message}&RelayState=${encodeURIComponent(relayState)}`;
+          ? `${parameter}=${message}`
+          : `${parameter}=${message}&RelayState=${encodeURIComponent(relayState)}`;
+      }
+
+      function logoutQuery(relayState?: string) {
+        const xml = `<samlp:LogoutRequest ${namespaces} ID="_request" Version="2.0" IssueInstant="${new Date().toISOString()}"><saml:Issuer>https://idp.example.com</saml:Issuer><saml:NameID>some user</saml:NameID></samlp:LogoutRequest>`;
+        return encode("SAMLRequest", xml, relayState);
+      }
+
+      function logoutResponseQuery(relayState?: string) {
+        const xml = `<samlp:LogoutResponse ${namespaces} ID="_response" Version="2.0" IssueInstant="${new Date().toISOString()}" InResponseTo="_logout"><saml:Issuer>https://idp.example.com</saml:Issuer><samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status></samlp:LogoutResponse>`;
+        return encode("SAMLResponse", xml, relayState);
       }
 
       function signed(query: string) {
@@ -628,6 +641,31 @@ describe("Strategy()", function () {
         ).to.match(/^Unknown SAML issuer/);
         const url = await receiveLogout(queryString, { options: { idpIssuer: false } });
         expect(url.searchParams.has("SAMLResponse")).to.equal(true);
+      });
+
+      describe("LogoutResponse", function () {
+        it("is passed on to the application if it is signed", async function () {
+          expect(await receiveLogout(signed(logoutResponseQuery("sp-state")))).to.equal(undefined);
+        });
+
+        it("is rejected if the application would read a RelayState that is not signed", async function () {
+          const queryString = `${signed(logoutResponseQuery("sp-state"))}&[RelayState]=evil`;
+          // How Express 4 reads both parameters.
+          const query = { SAMLResponse: "response", RelayState: ["sp-state", "evil"] };
+
+          expect(await rejection(receiveLogout(queryString, { request: { query } }))).to.equal(
+            "The parsed query has a RelayState that the query string does not",
+          );
+        });
+
+        it("is rejected unsigned only under allowUnsignedRedirectLogout: false", async function () {
+          const options = { allowUnsignedRedirectLogout: false };
+
+          expect(await receiveLogout(logoutResponseQuery())).to.equal(undefined);
+          expect(await rejection(receiveLogout(logoutResponseQuery(), { options }))).to.equal(
+            "The query string has no Signature parameter",
+          );
+        });
       });
     });
 

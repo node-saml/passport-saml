@@ -39,13 +39,13 @@ export type PassportSamlConfig = SamlConfig & StrategyOptions;
 /** A `PassportSamlConfig` in which `idpIssuer: false` chooses not to check the issuer. */
 export type PassportSamlConstructorConfig = SamlConstructorConfig & StrategyOptions;
 
-export type StrategyOptionsCallback = (
+export type StrategyOptionsCallback<Config = PassportSamlConfig> = (
   err: Error | null,
-  samlOptions?: Partial<PassportSamlConstructorConfig>,
+  samlOptions?: Partial<Config>,
 ) => void;
 
-interface BaseMultiStrategyConfig {
-  getSamlOptions(req: express.Request, callback: StrategyOptionsCallback): void;
+interface BaseMultiStrategyConfig<Config = PassportSamlConfig> {
+  getSamlOptions(req: express.Request, callback: StrategyOptionsCallback<Config>): void;
 }
 
 export type MultiStrategyConfig = Partial<PassportSamlConfig> &
@@ -54,7 +54,7 @@ export type MultiStrategyConfig = Partial<PassportSamlConfig> &
 
 /** A `MultiStrategyConfig` in which `idpIssuer: false` chooses not to check the issuer. */
 export type MultiStrategyConstructorConfig = Partial<PassportSamlConstructorConfig> &
-  BaseMultiStrategyConfig;
+  BaseMultiStrategyConfig<PassportSamlConstructorConfig>;
 
 export class ErrorWithXmlStatus extends Error {
   constructor(

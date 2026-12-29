@@ -118,13 +118,16 @@ if the IdP sends one.
   they match. It logs out the current session either way.
 
 Set `idpIssuer` to the entity ID of your IdP. A message from another issuer is then rejected. To not
-check the issuer, set it to `false`. If it is not set, `node-saml` logs a warning, and its next
-major version requires it.
+check the issuer, set it to `false`. Some IdPs sign for more than one issuer with the same key.
+Without this check, a message from any of them is accepted. If `idpIssuer` is not set, `node-saml`
+logs a warning, and its next major version requires it.
 
-Set `allowUnsignedRedirectLogout` to `false` if your IdP signs its logout messages. Nothing in an
-unsigned message is authenticated, so anyone can send one. If your IdP does not sign its logout
-messages, ask its administrator to turn signing on. Until then, set the option to `true`. Version 6
-will reject unsigned messages.
+Set `allowUnsignedRedirectLogout` to `false` if your IdP signs its logout messages. This option is
+only for the Redirect binding. The POST binding always requires a signature. Nothing in an unsigned
+message is authenticated, so anyone can send one. If the option is not set, an unsigned message is
+accepted, and `node-saml` logs a warning. If your IdP does not sign its logout messages, ask its
+administrator to turn signing on. Until then, set the option to `true`. Version 6 will reject
+unsigned messages.
 
 ### Configure strategy for multiple providers
 
