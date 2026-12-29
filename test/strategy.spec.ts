@@ -478,7 +478,7 @@ describe("Strategy()", function () {
     });
   });
 
-  describe("incoming logout requests", function () {
+  describe("incoming logout messages", function () {
     // Resolves to the URL the user is redirected to, or to `undefined` if the request is passed on.
     function receive(
       request: object,
