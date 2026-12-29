@@ -45,6 +45,8 @@ security-relevant. When goals conflict, this is the order:
 - Run `npm test && npm run lint` before calling work done. Report what you ran and what you didn't.
 - Fill in the pull request template. Say what changes for existing callers, and whether that makes
   it a patch, minor, or major.
+- Write a pull request or an issue for someone who was not there. Leave out how you got to the
+  change, what you will do next, and notes for the maintainer.
 - Don't edit what is generated: `lib/` by the build, and `CHANGELOG.md` from merged pull requests.
 
 ## Security
@@ -147,8 +149,8 @@ don't need prose that goes stale.
 - Cite the SAML specification where the code implements it, by section and URL; don't quote it. Link
   an issue only for an edge case that someone might otherwise "fix".
 - In tests, the `it()` name is usually the whole comment.
-- Write `README.md`, `SECURITY.md`, and the templates for readers whose first language is not
-  English. Use short, active sentences with one idea each, and one term for each concept. Don't use
-  idioms or contractions there.
+- Write `README.md`, `SECURITY.md`, the templates, pull requests, issues, and comments on them for
+  readers whose first language is not English. Use short, active sentences with one idea each, and
+  one term for each concept. Don't use idioms or contractions there.
 - `/** */` is for exported API, and documents its contract: parameters, results, what throws, and
   what is deprecated.
