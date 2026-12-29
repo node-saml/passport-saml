@@ -12,7 +12,7 @@ the problem. The diff and CI already show what changed.
 
 ## Change
 
-<!-- What the library does differently now. Give a reason only for a choice that a reviewer would question. -->
+<!-- What the library does differently now. Give a reason only for a choice that a reviewer would question. If it changes a login or a logout, say which of these it affects: `Strategy`, `MultiSamlStrategy`, the Redirect binding, the POST binding, logouts that the SP starts, logouts that the IdP starts. -->
 
 ## Compatibility
 
