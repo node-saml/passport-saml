@@ -65,7 +65,6 @@ export abstract class AbstractStrategy extends PassportStrategy {
     }
 
     options.samlFallback = options.samlFallback || "login-request";
-    const isRedirectBinding = Boolean(req.query?.SAMLResponse || req.query?.SAMLRequest);
     const validateCallback = async ({
       profile,
       loggedOut,
@@ -171,7 +170,7 @@ export abstract class AbstractStrategy extends PassportStrategy {
       }
     };
 
-    if (isRedirectBinding) {
+    if (req.query?.SAMLResponse || req.query?.SAMLRequest) {
       const originalQuery = url.parse(req.url).query ?? "";
       const received = querystring.parse(originalQuery, "&", "=", { maxKeys: 0 });
       // The default parser of Express 4 reads `[RelayState]` as `RelayState`, which no signature
