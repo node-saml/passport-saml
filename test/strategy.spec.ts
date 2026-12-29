@@ -101,9 +101,11 @@ function encodeMessage(xml: string) {
 }
 
 const ENVELOPE = `xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" Version="2.0" IssueInstant="${new Date().toISOString()}"`;
-const LOGOUT_REQUEST = `SAMLRequest=${encodeMessage(
-  `<samlp:LogoutRequest ${ENVELOPE} ID="_request"><saml:Issuer>https://idp.example.com</saml:Issuer><saml:NameID>some user</saml:NameID></samlp:LogoutRequest>`,
-)}`;
+function logoutRequestFrom(issuer: string) {
+  const xml = `<samlp:LogoutRequest ${ENVELOPE} ID="_request"><saml:Issuer>${issuer}</saml:Issuer><saml:NameID>some user</saml:NameID></samlp:LogoutRequest>`;
+  return `SAMLRequest=${encodeMessage(xml)}`;
+}
+const LOGOUT_REQUEST = logoutRequestFrom("https://idp.example.com");
 const LOGOUT_RESPONSE = `SAMLResponse=${encodeMessage(
   `<samlp:LogoutResponse ${ENVELOPE} ID="_response" InResponseTo="_logout"><saml:Issuer>https://idp.example.com</saml:Issuer><samlp:Status><samlp:StatusCode Value="urn:oasis:names:tc:SAML:2.0:status:Success"/></samlp:Status></samlp:LogoutResponse>`,
 )}`;
@@ -292,20 +294,17 @@ describe("Strategy()", function () {
     });
 
     it("is rejected from an issuer that is not idpIssuer", async function () {
-      const strategy = createStrategy({ idpIssuer: "https://other.example.com" });
+      const request = redirectRequest(signed(logoutRequestFrom("https://other.example.com")));
 
-      expect(
-        await errorFrom(authenticate(strategy, redirectRequest(signed(LOGOUT_REQUEST)))),
-      ).to.match(/^Unknown SAML issuer/);
+      expect(await errorFrom(authenticate(createStrategy(), request))).to.match(
+        /^Unknown SAML issuer/,
+      );
     });
 
     it("is accepted from any issuer under idpIssuer: false", async function () {
-      const strategy = createStrategy({ idpIssuer: false });
+      const request = redirectRequest(signed(logoutRequestFrom("https://other.example.com")));
 
-      const { redirectedTo } = await authenticate(
-        strategy,
-        redirectRequest(signed(LOGOUT_REQUEST)),
-      );
+      const { redirectedTo } = await authenticate(createStrategy({ idpIssuer: false }), request);
 
       expect(redirectedTo?.searchParams.has("SAMLResponse")).to.equal(true);
     });
@@ -481,11 +480,9 @@ describe("Strategy()", function () {
 
     it("accept any issuer under idpIssuer: false", async function () {
       const strategy = createMultiSamlStrategy({ idpIssuer: false });
+      const request = redirectRequest(signed(logoutRequestFrom("https://other.example.com")));
 
-      const { redirectedTo } = await authenticate(
-        strategy,
-        redirectRequest(signed(LOGOUT_REQUEST)),
-      );
+      const { redirectedTo } = await authenticate(strategy, request);
 
       expect(redirectedTo?.searchParams.has("SAMLResponse")).to.equal(true);
     });
