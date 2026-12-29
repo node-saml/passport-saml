@@ -173,18 +173,16 @@ export abstract class AbstractStrategy extends PassportStrategy {
 
     if (isRedirectBinding) {
       const originalQuery = url.parse(req.url).query ?? "";
-      const received = querystring.parse(originalQuery);
-      // Express 4 reads `[RelayState]` as `RelayState`, which no signature covers. Check this before
-      // validation, which uses up the ID of the logout request that a response answers.
-      if (
-        (req.query.RelayState != null && req.query.RelayState !== received.RelayState) ||
-        (req.query.Signature != null && received.Signature == null)
-      ) {
-        return this.error(
-          new Error(
-            "The parsed query has a RelayState or Signature that the query string does not",
-          ),
-        );
+      const received = querystring.parse(originalQuery, "&", "=", { maxKeys: 0 });
+      // The default parser of Express 4 reads `[RelayState]` as `RelayState`, which no signature
+      // covers. Check this before validation, which uses up the ID of the logout request that a
+      // response answers.
+      for (const name of ["RelayState", "Signature"]) {
+        if (req.query[name] != null && req.query[name] !== received[name]) {
+          return this.error(
+            new Error(`The parsed query has a ${name} that the query string does not`),
+          );
+        }
       }
       // 6.0.0 rejects an unsigned message. Until then, accept one unless the application chose.
       this._saml.options.allowUnsignedRedirectLogout ??= true;

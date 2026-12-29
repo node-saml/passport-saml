@@ -599,20 +599,22 @@ describe("Strategy()", function () {
         const query = { SAMLRequest: "request", RelayState: "https://evil.example" };
 
         expect(await rejection(receiveLogout(queryString, { request: { query } }))).to.equal(
-          "The parsed query has a RelayState or Signature that the query string does not",
+          "The parsed query has a RelayState that the query string does not",
         );
       });
 
-      it("is rejected if only the application's parser read a Signature", async function () {
+      it("is rejected if the application's parser read a Signature that is in brackets", async function () {
         // Express 4 reads `[Signature]` as `Signature`.
-        const query = { SAMLRequest: "request", Signature: "signature" };
-        const result = receiveLogout(`${logoutQuery()}&[Signature]=signature`, {
-          request: { query },
-        });
+        for (const [queryString, Signature] of [
+          [logoutQuery(), "other"],
+          [signed(logoutQuery()), ["signature", "other"]],
+        ]) {
+          const request = { query: { SAMLRequest: "request", Signature } };
 
-        expect(await rejection(result)).to.equal(
-          "The parsed query has a RelayState or Signature that the query string does not",
-        );
+          expect(
+            await rejection(receiveLogout(`${queryString}&[Signature]=other`, { request })),
+          ).to.equal("The parsed query has a Signature that the query string does not");
+        }
       });
 
       it("is accepted unsigned if allowUnsignedRedirectLogout is not set", async function () {
@@ -666,7 +668,7 @@ describe("Strategy()", function () {
           const query = { SAMLResponse: "response", RelayState: ["sp-state", "evil"] };
 
           expect(await rejection(receiveLogout(queryString, { request: { query } }))).to.equal(
-            "The parsed query has a RelayState or Signature that the query string does not",
+            "The parsed query has a RelayState that the query string does not",
           );
         });
 
@@ -679,7 +681,7 @@ describe("Strategy()", function () {
           const changed = `${queryString}&[RelayState]=evil`;
 
           expect(await rejection(receiveLogout(changed, { request: { query }, options }))).to.equal(
-            "The parsed query has a RelayState or Signature that the query string does not",
+            "The parsed query has a RelayState that the query string does not",
           );
           expect(await receiveLogout(queryString, { options })).to.equal(undefined);
           expect(await rejection(receiveLogout(queryString, { options }))).to.equal(
