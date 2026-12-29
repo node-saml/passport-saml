@@ -7,7 +7,7 @@ import type * as express from "express";
 import { expect } from "chai";
 import * as sinon from "sinon";
 import { MultiSamlStrategy, Strategy as SamlStrategy } from "../src";
-import { Profile, SAML, ValidateInResponseTo } from "@node-saml/node-saml";
+import { InMemoryCacheProvider, Profile, SAML, ValidateInResponseTo } from "@node-saml/node-saml";
 import {
   RequestWithUser,
   VerifiedCallback,
@@ -599,7 +599,19 @@ describe("Strategy()", function () {
         const query = { SAMLRequest: "request", RelayState: "https://evil.example" };
 
         expect(await rejection(receiveLogout(queryString, { request: { query } }))).to.equal(
-          "The parsed query has a RelayState that the query string does not",
+          "The parsed query has a RelayState or Signature that the query string does not",
+        );
+      });
+
+      it("is rejected if only the application's parser read a Signature", async function () {
+        // Express 4 reads `[Signature]` as `Signature`.
+        const query = { SAMLRequest: "request", Signature: "signature" };
+        const result = receiveLogout(`${logoutQuery()}&[Signature]=signature`, {
+          request: { query },
+        });
+
+        expect(await rejection(result)).to.equal(
+          "The parsed query has a RelayState or Signature that the query string does not",
         );
       });
 
@@ -654,7 +666,24 @@ describe("Strategy()", function () {
           const query = { SAMLResponse: "response", RelayState: ["sp-state", "evil"] };
 
           expect(await rejection(receiveLogout(queryString, { request: { query } }))).to.equal(
-            "The parsed query has a RelayState that the query string does not",
+            "The parsed query has a RelayState or Signature that the query string does not",
+          );
+        });
+
+        it("is still accepted after a copy with a changed RelayState was rejected", async function () {
+          const cacheProvider = new InMemoryCacheProvider();
+          await cacheProvider.saveAsync("_logout", new Date().toISOString());
+          const options = { cacheProvider, validateInResponseTo: ValidateInResponseTo.always };
+          const queryString = signed(logoutResponseQuery("sp-state"));
+          const query = { SAMLResponse: "response", RelayState: ["sp-state", "evil"] };
+          const changed = `${queryString}&[RelayState]=evil`;
+
+          expect(await rejection(receiveLogout(changed, { request: { query }, options }))).to.equal(
+            "The parsed query has a RelayState or Signature that the query string does not",
+          );
+          expect(await receiveLogout(queryString, { options })).to.equal(undefined);
+          expect(await rejection(receiveLogout(queryString, { options }))).to.equal(
+            "InResponseTo is not valid",
           );
         });
 
