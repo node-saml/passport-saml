@@ -9,6 +9,7 @@ import type { Request } from "express";
 import { AbstractStrategy, MultiSamlStrategy, Strategy as SamlStrategy } from "../src";
 import {
   AuthenticateOptions,
+  MultiStrategyConstructorConfig,
   PassportSamlConstructorConfig,
   RequestWithUser,
   StrategyOptionsCallback,
@@ -694,16 +695,19 @@ describe("Strategy()", function () {
     expect(url).to.match(/^https:\/\/idp\.example\.com\/sso\?/);
   });
 
-  it("does not change MultiSamlStrategy if the application changes its options object later", async function () {
-    const options = {
+  it("does not change MultiSamlStrategy if the application reuses its options object", async function () {
+    const options: MultiStrategyConstructorConfig = {
       ...CONFIG,
-      getSamlOptions: (_req: Request, done: StrategyOptionsCallback) => done(null),
+      getSamlOptions: (_req, done) => done(null),
     };
+    delete options.logoutUrl;
     const strategy = new MultiSamlStrategy(options, signonVerify, logoutVerify);
 
     options.issuer = "https://other-sp.example.com";
+    options.logoutUrl = "https://other.example.com/slo";
 
     expect(await generateMetadata(strategy)).to.contain('entityID="https://sp.example.com"');
+    expect(await startLogout(strategy)).to.match(/^https:\/\/idp\.example\.com\/sso\?/);
   });
 
   describe("MultiSamlStrategy without options from getSamlOptions", function () {
