@@ -47,11 +47,13 @@ security-relevant. When goals conflict, this is the order:
 
 ## Security
 
-- **Use only what node-saml checked.** Give node-saml the message exactly as it arrived. Read every
-  other value from the place that the message's binding carries it, and from nowhere else. This is the
-  most important rule here.
+- **Use only what node-saml checked.** Give node-saml an incoming message exactly as it arrived. For the
+  Redirect binding, that is the original encoded query string. Read every other value that came with the
+  message from the place that its binding carries it, and from nowhere else. This is the most important
+  rule here.
 - **Know what a signature covers.** A Redirect binding signature covers the message, `RelayState`, and
-  `SigAlg` in the query string. A POST binding signature covers nothing outside the SAML message.
+  `SigAlg` in the query string. A POST binding signature covers nothing outside the SAML message, so
+  `RelayState` is not trusted there.
 - **Reject ambiguity rather than resolving it.** When a request admits two readings, such as a message
   in both the query string and the body, refuse it. Don't pick one.
 - **Read the request before application code can change it**, such as a verify function that is given
@@ -61,8 +63,8 @@ security-relevant. When goals conflict, this is the order:
   more permissive to get a test green or to ease a migration.
 - **Answer every request exactly once**, and send every rejected promise to `error` or to the caller's
   callback. An unhandled rejection stops the application.
-- **Keep providers apart.** Nothing that one provider's request sets in `MultiSamlStrategy` can be
-  visible to another provider's request.
+- **Keep providers apart.** `MultiSamlStrategy` never uses one provider's configuration or pending
+  request IDs for another provider. Only the application can choose to share a cache between them.
 - **Say why.** Reject with a specific error. It is how an integrator tells a misconfiguration from an
   attack.
 - **Prove it.** An invariant that no test can fail is not an invariant. When you add or change one,
@@ -91,6 +93,9 @@ Everything exported from `src/index.ts` is public API, including types and every
 from node-saml. A new major of node-saml is a new major here. Adding a required option, renaming or
 removing a field, and tightening a default are all breaking. So is dropping a Node version. Changes
 confined to tests, CI, or `devDependencies` are not.
+
+Documented behavior is part of the contract too, such as when each verify function is called and which
+options `passport.authenticate()` accepts.
 
 `engines` in `package.json` is the contract for Node versions. Shipped code has to work on the oldest
 of them, and on both Express 4 and Express 5. Development tooling has to work on every version CI runs.
