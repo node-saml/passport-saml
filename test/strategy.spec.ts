@@ -192,6 +192,15 @@ describe("Strategy()", function () {
       expect(sentForm).to.contain('name="SAMLRequest"');
       expect(sentForm).to.contain('name="RelayState" value="/reports/42"');
     });
+
+    it("adds the additionalParams given to authenticate() to the form under HTTP-POST", async function () {
+      const strategy = createStrategy({ authnRequestBinding: "HTTP-POST" });
+      const options = { additionalParams: { username: "user@example.com" } };
+
+      const { sentForm } = await authenticate(strategy, {}, options);
+
+      expect(sentForm).to.contain('name="username" value="user@example.com"');
+    });
   });
 
   describe("starting a logout", function () {

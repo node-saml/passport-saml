@@ -214,7 +214,7 @@ export abstract class AbstractStrategy extends PassportStrategy {
             const RelayState =
               (req.query && req.query.RelayState) || (req.body && req.body.RelayState);
             if (this._saml.options.authnRequestBinding === "HTTP-POST") {
-              const data = await this._saml.getAuthorizeFormAsync(RelayState);
+              const data = await this._saml.getAuthorizeFormAsync(RelayState, options);
               const res = req.res;
               res?.send(data);
             } else {
