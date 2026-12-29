@@ -5,3 +5,4 @@ contact_links:
     about: The best place for questions and discussion.
   - name: Ask a question on Stack Overflow
     url: https://stackoverflow.com/questions/tagged/passport-saml
+    about: Use the passport-saml tag.
