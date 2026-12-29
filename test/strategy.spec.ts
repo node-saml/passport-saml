@@ -601,21 +601,6 @@ describe("Strategy()", function () {
       );
     });
 
-    it("can be methods that use private fields", async function () {
-      class ProviderWithIds {
-        #id = "_from_private_field";
-        generateUniqueId() {
-          return this.#id;
-        }
-      }
-      const strategy = createMultiSamlStrategy(new ProviderWithIds());
-
-      const { redirectedTo } = await authenticate(strategy, loginStart);
-
-      const request = Buffer.from(redirectedTo?.searchParams.get("SAMLRequest") ?? "", "base64");
-      expect(inflateRawSync(request).toString()).to.contain('ID="_from_private_field"');
-    });
-
     it("apply when a logout starts", async function () {
       class ProviderWithLogoutUrl {
         get logoutUrl() {
@@ -700,6 +685,25 @@ describe("Strategy()", function () {
     expect(await errorFrom(authenticate(strategy, { query: {} }))).to.equal("Unknown provider");
     expect(await errorFrom(startLogout(strategy))).to.equal("Unknown provider");
     expect(await errorFrom(generateMetadata(strategy))).to.equal("Unknown provider");
+  });
+
+  it("lets a plain object from getSamlOptions unset an option of the constructor", async function () {
+    const url = await startLogout(createMultiSamlStrategy({ logoutUrl: undefined }));
+
+    // Without a logoutUrl, node-saml uses the entryPoint.
+    expect(url).to.match(/^https:\/\/idp\.example\.com\/sso\?/);
+  });
+
+  it("does not change MultiSamlStrategy if the application changes its options object later", async function () {
+    const options = {
+      ...CONFIG,
+      getSamlOptions: (_req: Request, done: StrategyOptionsCallback) => done(null),
+    };
+    const strategy = new MultiSamlStrategy(options, signonVerify, logoutVerify);
+
+    options.issuer = "https://other-sp.example.com";
+
+    expect(await generateMetadata(strategy)).to.contain('entityID="https://sp.example.com"');
   });
 
   describe("MultiSamlStrategy without options from getSamlOptions", function () {

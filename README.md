@@ -192,11 +192,10 @@ can go in the constructor. `callbackUrl`, `issuer` and `idpCert` must be set aft
 for each provider too, as for `Strategy`. If you turn on either of the last two, it needs a
 `cacheProvider`, as described below.
 
-The options that you pass to `done()` or to the constructor can be an instance of a class.
-Passport-SAML then reads every getter and method of the class and its parent classes, even those
-that are not SAML options. A getter that returns `undefined` counts as not set. Do not copy the
-instance with `{ ...instance }`, because the copy does not have the getters. If the class has a
-`cacheProvider`, it must be the same object for every request.
+The options that you pass to `done()` or to the constructor can be an instance of a class with
+getters. A getter that returns `undefined` counts as not set. Do not copy the instance with
+`{ ...instance }`, because the copy does not have the getters. If the class has a `cacheProvider`,
+it must be the same object for every request.
 
 `MultiSamlStrategy` builds a new `node-saml` `SAML` instance from the merged options for each
 request. If those options have no `cacheProvider`, each instance starts with its own empty in-memory
