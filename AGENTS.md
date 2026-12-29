@@ -50,12 +50,15 @@ security-relevant. When goals conflict, this is the order:
 - **Use only what node-saml checked.** Give node-saml the message exactly as it arrived. Read every
   other value from the place that the message's binding carries it, and from nowhere else. This is the
   most important rule here.
-- **Know what the signature covers.** On the Redirect binding, it covers the message, `RelayState`, and
-  `SigAlg` in the query string. On the POST binding, it covers nothing outside the SAML message.
+- **Know what a signature covers.** A Redirect binding signature covers the message, `RelayState`, and
+  `SigAlg` in the query string. A POST binding signature covers nothing outside the SAML message.
+- **Reject ambiguity rather than resolving it.** When a request admits two readings, such as a message
+  in both the query string and the body, refuse it. Don't pick one.
 - **Read the request before application code can change it**, such as a verify function that is given
   `req`.
 - **Fail closed.** A validation error, an error from a verify function, and a missing user never end in
-  `success`. Never make a check more permissive to get a test green or to ease a migration.
+  a successful login. Tell the IdP that a logout succeeded only if the user matches. Never make a check
+  more permissive to get a test green or to ease a migration.
 - **Answer every request exactly once**, and send every rejected promise to `error` or to the caller's
   callback. An unhandled rejection stops the application.
 - **Keep providers apart.** Nothing that one provider's request sets in `MultiSamlStrategy` can be
@@ -77,6 +80,8 @@ consequence and never learns there was a choice.
 - Dangerous but legitimate behavior stays off until the caller asks for it by name.
 - node-saml owns the SAML options, their defaults, and their validation. Don't repeat them here. Check
   an option here only when this library is what makes it wrong.
+- Validate this library's own options as early as possible, including their types: a JavaScript caller
+  can pass the string `"false"`.
 - Document the choice in `README.md`, with the sensible values and their trade-offs. An option change
   that doesn't reach `README.md` isn't finished.
 
@@ -88,7 +93,7 @@ removing a field, and tightening a default are all breaking. So is dropping a No
 confined to tests, CI, or `devDependencies` are not.
 
 `engines` in `package.json` is the contract for Node versions. Shipped code has to work on the oldest
-of them, and development tooling on every version CI runs.
+of them, and on both Express 4 and Express 5. Development tooling has to work on every version CI runs.
 
 An application can have any node-saml version that the range in `package.json` allows. When a change
 needs a newer node-saml, raise the range in the same change.
@@ -111,8 +116,6 @@ gives the application. Add one whenever a change alters any of these.
 - For a bug fix, watch the regression test fail _for the reported reason_ before applying the fix. A
   test that fails for another reason proves nothing.
 - Assert the specific rejection, not just that something was rejected.
-- Never edit or reformat a signed fixture in `test/static/`. Its signature covers the exact bytes.
-  Generate a new one instead.
 - Don't share mutable state between tests. They run in random order.
 - Don't write tests to raise coverage or to check deprecation warnings. Uncovered code is either
   inadequately tested behavior or unnecessary; find out which.
