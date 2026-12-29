@@ -105,28 +105,35 @@ function authenticate(
   });
 }
 
-async function errorFrom(answer: Promise<Answer>) {
+async function errorFrom(answer: Promise<unknown>) {
   return answer.then(
     () => "no error",
     (err: Error) => err.message,
   );
 }
 
-function startLogout(strategy: MultiSamlStrategy) {
-  const request = { user: { nameID: "some user", nameIDFormat: "persistent" } };
-  return new Promise<string | null | undefined>((resolve, reject) => {
-    strategy.logout(request as unknown as RequestWithUser, (err, url) =>
-      err ? reject(err) : resolve(url),
-    );
+/** Resolves to what the callback received, and rejects with the error it received. */
+function callbackResult<T>(start: (callback: (err: Error | null, result?: T) => void) => void) {
+  return new Promise<T | undefined>((resolve, reject) => {
+    try {
+      start((err, result) => (err ? reject(err) : resolve(result)));
+    } catch {
+      reject(new Error("threw instead of calling the callback"));
+    }
   });
 }
 
+function startLogout(strategy: MultiSamlStrategy) {
+  const request = { user: { nameID: "some user", nameIDFormat: "persistent" } };
+  return callbackResult<string | null>((callback) =>
+    strategy.logout(request as unknown as RequestWithUser, callback),
+  );
+}
+
 function generateMetadata(strategy: MultiSamlStrategy) {
-  return new Promise<string | undefined>((resolve, reject) => {
-    strategy.generateServiceProviderMetadata({} as Request, null, null, (err, metadata) =>
-      err ? reject(err) : resolve(metadata),
-    );
-  });
+  return callbackResult<string>((callback) =>
+    strategy.generateServiceProviderMetadata({} as Request, null, null, callback),
+  );
 }
 
 function logoutStatus(url?: URL) {
@@ -678,7 +685,21 @@ describe("Strategy()", function () {
       expect(await errorFrom(authenticate(strategy, loginStart))).to.equal(
         "The provider is not loaded",
       );
+      expect(await errorFrom(startLogout(strategy))).to.equal("The provider is not loaded");
+      expect(await errorFrom(generateMetadata(strategy))).to.equal("The provider is not loaded");
     });
+  });
+
+  it("reports an error from getSamlOptions instead of using the constructor's options", async function () {
+    const strategy = new MultiSamlStrategy(
+      { ...CONFIG, getSamlOptions: (_req, done) => done(new Error("Unknown provider")) },
+      signonVerify,
+      logoutVerify,
+    );
+
+    expect(await errorFrom(authenticate(strategy, { query: {} }))).to.equal("Unknown provider");
+    expect(await errorFrom(startLogout(strategy))).to.equal("Unknown provider");
+    expect(await errorFrom(generateMetadata(strategy))).to.equal("Unknown provider");
   });
 
   describe("MultiSamlStrategy without options from getSamlOptions", function () {
