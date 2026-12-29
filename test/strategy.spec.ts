@@ -97,7 +97,11 @@ function authenticate(
       res: { send: (sentForm: string) => resolve({ sentForm, sessionEnded }) },
       ...request,
     };
-    strategy.authenticate(received as unknown as Request, options);
+    try {
+      strategy.authenticate(received as unknown as Request, options);
+    } catch (err) {
+      reject(new Error(`authenticate() threw instead of calling error(): ${err}`));
+    }
   });
 }
 
