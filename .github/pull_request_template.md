@@ -1,18 +1,28 @@
-# Description
+<!--
+Keep this short, so that a person can read it in one minute. The title goes in the changelog. Say what
+changes for a user of the library.
 
-Thank you for taking the time to create a PR to support this community-maintained project. We are all volunteers here, so features are only added by contributers like you. Please also be patient while the maintainers work to review your proposed changes for quality and effacy.
+Delete any section that does not apply. Do not describe each file, list the tests, or say how you found
+the problem. The diff and CI already show what changed.
+-->
 
-Please include a _summary of the change_ and, where appropriate, _which issue is addressed_.
+## Problem
 
-Your description should also include a _comment about the use-case_ for this change, including what systems you may be interfacing with that require this change. This will help future users know how this library is being used in the wild and how well supported it is.
+<!-- What goes wrong or is not possible, and who it affects. Write one to three sentences. "Fixes #123" if there is an issue. -->
 
-If the change involves the SAML specification, please _include a link to the relavent part(s) of the SAML specificaiton_. Doing so speeds up the review process and helps the maintainers make sure that this project remains spec-compliant. You might start [here](https://www.oasis-open.org/standards#samlv2.0) to find the part of the specificaiton that relates to this PR.
+## Change
 
-_Please include tests._ Doing so will ensure that the changes made in this PR are not undone or otherwise corrupted by future changes.
+<!-- What the library does differently now. Give a reason only for a choice that a reviewer would question. If it changes a login or a logout, say which of these it affects: `Strategy`, `MultiSamlStrategy`, the Redirect binding, the POST binding, logouts that the SP starts, logouts that the IdP starts. -->
 
-# Checklist:
+## Compatibility
 
-- Issue Addressed: [ ]
-- Link to SAML spec: [ ]
-- Tests included? [ ]
-- Documentation updated? [ ]
+<!-- Patch, minor, or major? What would an existing caller notice? -->
+
+## SAML specification
+
+<!-- The document, section, and link that this follows. Start from https://www.oasis-open.org/standard/saml/ -->
+
+## Checklist
+
+- [ ] A test fails without this change
+- [ ] `README.md` covers any new or changed option or behavior

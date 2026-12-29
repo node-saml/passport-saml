@@ -99,6 +99,7 @@ describe("MultiSamlStrategy()", function () {
         issuer: "http://foo.issuer",
         callbackUrl: "http://foo.callback",
         idpCert: "deadbeef",
+        idpIssuer: "https://idp.example.com",
         logoutCallbackUrl: "http://lvh/saml/callback",
 
         validateInResponseTo: ValidateInResponseTo.never,
@@ -246,6 +247,7 @@ describe("MultiSamlStrategy()", function () {
         callbackUrl: "http://foo.callback",
         authnRequestBinding: "HTTP-POST",
         idpCert: "deadbeef",
+        idpIssuer: "https://idp.example.com",
         logoutCallbackUrl: "http://lvh/saml/callback",
         validateInResponseTo: ValidateInResponseTo.never,
         rejectReplayedAssertions: false,

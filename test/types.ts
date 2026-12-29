@@ -12,6 +12,7 @@ export const SAML_CONFIG: PassportSamlConfig = {
   idpCert: FAKE_CERT,
   issuer: "onesaml_login",
   callbackUrl: "https://www.example.com",
+  idpIssuer: "https://idp.example.com",
   validateInResponseTo: ValidateInResponseTo.never,
   rejectReplayedAssertions: false,
 };
