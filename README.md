@@ -55,11 +55,11 @@ These are the Strategy parameters related directly to `passport-saml`. For the f
 parameters, see the
 [node-saml documentation](https://github.com/node-saml/node-saml/blob/master/README.md)
 
-- `additionalParams`: dictionary of additional query params to add to all requests; if an object
-  with this key is passed to `authenticate`, the dictionary of additional query params will be
-  appended to those present on the returned URL, overriding any specified by initialization options'
-  additional parameters (`additionalParams`, `additionalAuthorizeParams`, and
-  `additionalLogoutParams`)
+- `additionalParams`: an object with parameters to add to every message sent to the IdP. In a
+  redirect, they are query parameters. With `authnRequestBinding: "HTTP-POST"`, they are hidden
+  fields in the login form. You can also pass `additionalParams` to `passport.authenticate()`. Those
+  replace any configured parameters with the same name, from `additionalParams`,
+  `additionalAuthorizeParams` or `additionalLogoutParams`.
 - `passReqToCallback`: if truthy, `req` will be passed as the first argument to the verify callback
   (default: `false`)
 - `name`: Optionally, provide a custom name. (default: `saml`). Useful if you want to instantiate
@@ -83,6 +83,10 @@ const samlStrategy = new SamlStrategy(
     entryPoint: "https://idp.example.com/sso",
     issuer: "https://sp.example.com/metadata",
     idpCert: readFileSync("./idp-signing-cert.pem", "utf-8"),
+    idpIssuer: "https://idp.example.com/metadata", // the entity ID of the IdP
+    allowUnsignedRedirectLogout: false,
+    validateInResponseTo: "always", // accept only a response to a request that this app sent
+    rejectReplayedAssertions: true, // accept each assertion only once
   },
   // Sign-on: return the user the IdP authenticated
   async (profile, done) => {
@@ -114,6 +118,29 @@ if the IdP sends one.
 - **Logout:** runs when the IdP sends a `LogoutRequest`. Passport-SAML compares the user you return
   with `req.user`, using `assert.deepStrictEqual`, and tells the IdP the logout succeeded only if
   they match. It logs out the current session either way.
+
+Set `idpIssuer` to the entity ID of your IdP. A message from another issuer is then rejected. To not
+check the issuer, set it to `false`. Some IdPs sign for more than one issuer with the same key.
+Without this check, a message from any of them is accepted. If `idpIssuer` is not set, `node-saml`
+logs a warning, and its next major version requires it.
+
+Set `allowUnsignedRedirectLogout` to `false` if your IdP signs its logout messages. This option is
+only for the Redirect binding. The POST binding always requires a signature. Nothing in an unsigned
+message is authenticated, so anyone can send one. If the option is not set, an unsigned message is
+accepted, and `node-saml` logs a warning. If your IdP does not sign its logout messages, ask its
+administrator to turn signing on. Until then, set the option to `true`. Version 6 will reject
+unsigned messages.
+
+Set `validateInResponseTo` and `rejectReplayedAssertions`. If one of them is not set, `node-saml`
+logs a warning. Its next major version requires `validateInResponseTo`, and rejects a replayed
+assertion by default.
+
+- `validateInResponseTo: "always"` also rejects a login that the IdP starts. The
+  [InResponseTo](https://github.com/node-saml/node-saml/blob/master/README.md#inresponseto) section
+  of the `node-saml` documentation describes the other values.
+- Both options keep IDs in a `cacheProvider`. By default, it uses the memory of the process. If more
+  than one process handles your logins and logouts, set a
+  [shared one](https://github.com/node-saml/node-saml/blob/master/README.md#cache-provider).
 
 ### Configure strategy for multiple providers
 
@@ -160,7 +187,10 @@ passport.use(
 `getSamlOptions` runs on every request that reaches the strategy. `findProvider()` stands in for
 your own lookup. Call `done(null, options)` with that provider's configuration, or `done(err)`. The
 options are merged over the ones passed to `MultiSamlStrategy`, so settings shared by every provider
-can go in the constructor. `callbackUrl`, `issuer` and `idpCert` must be set after the merge.
+can go in the constructor. `callbackUrl`, `issuer` and `idpCert` must be set after the merge. Set
+`idpIssuer`, `allowUnsignedRedirectLogout`, `validateInResponseTo` and `rejectReplayedAssertions`
+for each provider too, as for `Strategy`. If you turn on either of the last two, it needs a
+`cacheProvider`, as described below.
 
 Either set of options can be an instance of a class with getters. Every property it inherits is
 read, and one that is `undefined` counts as not set. Pass the instance itself: spreading it into a
@@ -201,15 +231,17 @@ async function getSamlOptions(req, done) {
 One `cacheProvider` passed to the `MultiSamlStrategy` constructor also works, but all providers
 share it, so a response to one provider's request passes this check at another provider's callback.
 
-When more than one process handles your logins, back the `cacheProvider` with a store they can all
-reach, such as Redis or your database. It is an object with `saveAsync(key, value)`, `getAsync(key)`
-and `removeAsync(key)` methods, described by the `CacheProvider` TypeScript type. Two more methods
-are optional, and each must be one atomic operation in your store: `consumeAsync(key)` removes a key
-and returns its value, so that of two copies of a response arriving together only one is accepted,
-and `saveIfAbsentAsync(key, value, expiresAtMs)` saves a key only if it is absent and resolves to
-whether it did, which `rejectReplayedAssertions` requires. `node-saml` removes a request ID only
-when a response to it arrives, so have the store expire entries after `requestIdExpirationPeriodMs`
-(8 hours by default); otherwise the IDs of abandoned logins stay forever.
+When more than one process handles your logins and logouts, back the `cacheProvider` with a store
+they can all reach, such as Redis or your database. Keep the entries of each provider separate in
+that store, for example with a key prefix. It is an object with `saveAsync(key, value)`,
+`getAsync(key)` and `removeAsync(key)` methods, described by the `CacheProvider` TypeScript type.
+Two more methods are optional, and each must be one atomic operation in your store:
+`consumeAsync(key)` removes a key and returns its value, so that of two copies of a response
+arriving together only one is accepted, and `saveIfAbsentAsync(key, value, expiresAtMs)` saves a key
+only if it is absent and resolves to whether it did, which `rejectReplayedAssertions` requires.
+`node-saml` removes a request ID only when a response to it arrives, so have the store expire
+entries after `requestIdExpirationPeriodMs` (8 hours by default); otherwise the IDs of abandoned
+logins stay forever.
 
 ### Provide the authentication callback
 
@@ -237,7 +269,7 @@ It sends the browser to the IdP's `entryPoint`:
 app.get("/login", passport.authenticate("saml"));
 ```
 
-...or, if you wish to add or override query string parameters:
+To add parameters to the request, or to replace configured ones, pass `additionalParams`:
 
 ```javascript
 app.get(
@@ -246,8 +278,8 @@ app.get(
 );
 ```
 
-These parameters go on the redirect URL, so a login with `authnRequestBinding: "HTTP-POST"` does not
-send them.
+With `authnRequestBinding: "HTTP-POST"`, these parameters are hidden fields in the form that the
+browser posts to the IdP.
 
 In addition to passing the `additionalParams` option to `passport.authenticate`, you can also pass
 `samlFallback`, either as "login-request" or "logout-request". By default, this is set to
@@ -357,6 +389,7 @@ const adfsOptions = {
   issuer: "https://sp.example.com/login/callback",
   callbackUrl: "https://sp.example.com/login/callback",
   idpCert: "MIICizCCAfQCCQCY8tKaMc0BMjANBgkqh ... W==",
+  idpIssuer: "http://adfs.example.com/adfs/services/trust",
   authnContext: ["http://schemas.microsoft.com/ws/2008/06/identity/authenticationmethod/windows"],
   identifierFormat: null,
 };
