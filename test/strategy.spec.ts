@@ -519,6 +519,19 @@ describe("Strategy()", function () {
       );
     });
 
+    it("reject another issuer if idpIssuer is a getter of a class", async function () {
+      class Provider {
+        get idpIssuer() {
+          return "https://other.example.com";
+        }
+      }
+      const strategy = createMultiSamlStrategy(new Provider());
+
+      expect(
+        await errorFrom(authenticate(strategy, redirectRequest(signed(LOGOUT_REQUEST)))),
+      ).to.match(/^Unknown SAML issuer/);
+    });
+
     it("accept any issuer under idpIssuer: false", async function () {
       const strategy = createMultiSamlStrategy({ idpIssuer: false });
       const request = redirectRequest(signed(logoutRequestFrom("https://other.example.com")));
