@@ -16,6 +16,14 @@ import { FAKE_CERT, SAML_CONFIG } from "./types";
 
 const noop = () => undefined;
 
+const OPTIONS_WITHOUT_IDP_ISSUER = {
+  idpCert: FAKE_CERT,
+  issuer: "onesaml_login",
+  callbackUrl: "https://www.example.com",
+  validateInResponseTo: ValidateInResponseTo.never,
+  rejectReplayedAssertions: false,
+};
+
 describe("MultiSamlStrategy()", function () {
   it("extends passport Strategy", function () {
     function getSamlOptions() {
@@ -453,11 +461,6 @@ describe("MultiSamlStrategy()", function () {
   });
 
   describe("options inherited from a class", function () {
-    const requiredOptions = {
-      idpCert: FAKE_CERT,
-      issuer: "onesaml_login",
-      callbackUrl: "https://www.example.com",
-    };
     class Provider {
       get idpIssuer(): string | undefined {
         return "https://idp.example.com";
@@ -486,7 +489,7 @@ describe("MultiSamlStrategy()", function () {
     ) {
       return new MultiSamlStrategy(
         {
-          ...requiredOptions,
+          ...OPTIONS_WITHOUT_IDP_ISSUER,
           ...constructorOptions,
           getSamlOptions: (req, fn) => fn(null, samlOptions),
         },
@@ -537,7 +540,7 @@ describe("MultiSamlStrategy()", function () {
           return true;
         }
         getSamlOptions(req: express.Request, fn: StrategyOptionsCallback) {
-          fn(null, requiredOptions);
+          fn(null, OPTIONS_WITHOUT_IDP_ISSUER);
         }
       }
       const strategy = new MultiSamlStrategy(new StrategyConfig(), noop, noop);
@@ -564,7 +567,7 @@ describe("MultiSamlStrategy()", function () {
 
     it("calls an inherited getSamlOptions on the instance it comes from", function () {
       class StrategyConfig {
-        #samlOptions = requiredOptions;
+        #samlOptions = SAML_CONFIG;
         getSamlOptions(req: express.Request, fn: StrategyOptionsCallback) {
           fn(null, this.#samlOptions);
         }
