@@ -7,8 +7,7 @@ export const TEST_CERT =
 
 export const FAKE_CERT = "fake cert";
 
-// node-saml's next major version requires both checks to be chosen. The specs stub node-saml's
-// validation, which is where they would run, so they choose them off.
+// Both checks are off because these tests are not about them. node-saml warns if they are not set.
 export const SAML_CONFIG: PassportSamlConfig = {
   idpCert: FAKE_CERT,
   issuer: "onesaml_login",
