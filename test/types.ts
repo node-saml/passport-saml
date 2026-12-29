@@ -7,12 +7,12 @@ export const TEST_CERT =
 
 export const FAKE_CERT = "fake cert";
 
-// Both checks are off because these tests are not about them. node-saml warns if they are not set.
 export const SAML_CONFIG: PassportSamlConfig = {
   idpCert: FAKE_CERT,
   issuer: "onesaml_login",
   callbackUrl: "https://www.example.com",
   idpIssuer: "https://idp.example.com",
+  // Off because these tests are not about them. node-saml warns if they are not set.
   validateInResponseTo: ValidateInResponseTo.never,
   rejectReplayedAssertions: false,
 };

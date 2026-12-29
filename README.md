@@ -189,7 +189,8 @@ your own lookup. Call `done(null, options)` with that provider's configuration, 
 options are merged over the ones passed to `MultiSamlStrategy`, so settings shared by every provider
 can go in the constructor. `callbackUrl`, `issuer` and `idpCert` must be set after the merge. Set
 `idpIssuer`, `allowUnsignedRedirectLogout`, `validateInResponseTo` and `rejectReplayedAssertions`
-for each provider too, as for `Strategy`. The last two need a `cacheProvider`, as described below.
+for each provider too, as for `Strategy`. If you turn on either of the last two, it needs a
+`cacheProvider`, as described below.
 
 `MultiSamlStrategy` builds a new `node-saml` `SAML` instance from the merged options for each
 request. If those options have no `cacheProvider`, each instance starts with its own empty in-memory

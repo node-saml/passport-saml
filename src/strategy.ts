@@ -171,7 +171,8 @@ export abstract class AbstractStrategy extends PassportStrategy {
 
     if (req.query?.SAMLResponse || req.query?.SAMLRequest) {
       // Sliced, not parsed: a URL parser can re-encode the bytes the signature covers.
-      const originalQuery = req.url.slice(req.url.indexOf("?") + 1);
+      const queryStart = req.url.indexOf("?");
+      const originalQuery = queryStart === -1 ? "" : req.url.slice(queryStart + 1);
       const received = querystring.parse(originalQuery, "&", "=", { maxKeys: 0 });
       // The default parser of Express 4 reads `[RelayState]` as `RelayState`, which no signature
       // covers. Check this before validation, which uses up the ID of the logout request that a
