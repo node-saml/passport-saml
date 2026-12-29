@@ -54,8 +54,7 @@ function missingSharedCacheError(
   );
 }
 
-// Reads every inherited property, because with a list of known options, one added by a newer
-// `node-saml` would be ignored without an error.
+// A list of option names here would silently miss any option that a newer `node-saml` adds.
 function readOptions<T extends object>(config: T): T {
   const options = { ...config };
   for (
