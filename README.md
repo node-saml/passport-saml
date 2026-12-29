@@ -118,9 +118,9 @@ if the IdP sends one.
   with `req.user`, using `assert.deepStrictEqual`, and tells the IdP the logout succeeded only if
   they match. It logs out the current session either way.
 
-Choose `validateInResponseTo` and `rejectReplayedAssertions` yourself. `node-saml`'s next major
-version requires both, and leaving either unset logs a warning under `NODE_DEBUG=node-saml`.
-`"always"` rejects a login the IdP starts on its own; `node-saml`'s
+Choose `validateInResponseTo` and `rejectReplayedAssertions` yourself. If one of them is not set,
+`node-saml` logs a warning. Its next major version requires `validateInResponseTo` and rejects a
+replayed assertion by default. `"always"` rejects a login the IdP starts on its own; `node-saml`'s
 [InResponseTo](https://github.com/node-saml/node-saml/blob/master/README.md#inresponseto) section
 weighs it against `"ifPresent"` and `"never"`. Both options keep IDs in a `cacheProvider`, in the
 process's memory by default, so when more than one process handles your logins, give them a
