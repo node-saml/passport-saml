@@ -12,7 +12,7 @@ import {
   PassportSamlConfig,
 } from "../src/types";
 import * as assert from "assert";
-import { SAML_CONFIG } from "./types";
+import { FAKE_CERT, SAML_CONFIG } from "./types";
 
 const noop = () => undefined;
 
