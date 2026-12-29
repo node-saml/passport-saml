@@ -55,11 +55,11 @@ These are the Strategy parameters related directly to `passport-saml`. For the f
 parameters, see the
 [node-saml documentation](https://github.com/node-saml/node-saml/blob/master/README.md)
 
-- `additionalParams`: dictionary of additional query params to add to all requests; if an object
-  with this key is passed to `authenticate`, the dictionary of additional query params will be
-  appended to those present on the returned URL, overriding any specified by initialization options'
-  additional parameters (`additionalParams`, `additionalAuthorizeParams`, and
-  `additionalLogoutParams`)
+- `additionalParams`: an object with parameters to add to every message sent to the IdP. In a
+  redirect, they are query parameters. With `authnRequestBinding: "HTTP-POST"`, they are hidden
+  fields in the login form. You can also pass `additionalParams` to `passport.authenticate()`. Those
+  replace any configured parameters with the same name, from `additionalParams`,
+  `additionalAuthorizeParams` or `additionalLogoutParams`.
 - `passReqToCallback`: if truthy, `req` will be passed as the first argument to the verify callback
   (default: `false`)
 - `name`: Optionally, provide a custom name. (default: `saml`). Useful if you want to instantiate
@@ -264,7 +264,7 @@ It sends the browser to the IdP's `entryPoint`:
 app.get("/login", passport.authenticate("saml"));
 ```
 
-...or, if you wish to add or override query string parameters:
+To add parameters to the request, or to replace configured ones, pass `additionalParams`:
 
 ```javascript
 app.get(
