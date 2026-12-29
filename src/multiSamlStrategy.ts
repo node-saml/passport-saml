@@ -3,8 +3,10 @@ import type { Request } from "express";
 import {
   AuthenticateOptions,
   MultiStrategyConfig,
+  MultiStrategyConstructorConfig,
   RequestWithUser,
   PassportSamlConfig,
+  PassportSamlConstructorConfig,
   VerifyWithoutRequest,
   VerifyWithRequest,
 } from "./types";
@@ -16,7 +18,7 @@ import { SAML, ValidateInResponseTo } from "@node-saml/node-saml";
 function missingSharedCacheError(
   req: Request,
   options: AuthenticateOptions,
-  samlOptions: Partial<PassportSamlConfig>,
+  samlOptions: Partial<PassportSamlConstructorConfig>,
 ): Error | undefined {
   if (samlOptions.cacheProvider != null) {
     return undefined;
@@ -57,16 +59,16 @@ export class MultiSamlStrategy extends AbstractStrategy {
   _options: PassportSamlConfig & MultiStrategyConfig;
 
   constructor(
-    options: MultiStrategyConfig,
+    options: MultiStrategyConstructorConfig,
     signonVerify: VerifyWithRequest,
     logoutVerify: VerifyWithRequest,
   );
   constructor(
-    options: MultiStrategyConfig,
+    options: MultiStrategyConstructorConfig,
     signonVerify: VerifyWithoutRequest,
     logoutVerify: VerifyWithoutRequest,
   );
-  constructor(options: MultiStrategyConfig, signonVerify: never, logoutVerify: never) {
+  constructor(options: MultiStrategyConstructorConfig, signonVerify: never, logoutVerify: never) {
     if (!options || typeof options.getSamlOptions !== "function") {
       throw new Error("Please provide a getSamlOptions function");
     }
