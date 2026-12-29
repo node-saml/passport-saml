@@ -33,8 +33,12 @@ const CONFIG: PassportSamlConstructorConfig = {
   rejectReplayedAssertions: false,
 };
 
-function findUser(profile: Profile | null, done: VerifiedCallback) {
-  done(null, { name: profile?.nameID.trim() });
+// These return different users, so that a test fails if the strategy calls the wrong one.
+function signonVerify(profile: Profile | null, done: VerifiedCallback) {
+  done(null, { loggedInAs: profile?.nameID.trim() });
+}
+function logoutVerify(profile: Profile | null, done: VerifiedCallback) {
+  done(null, { name: profile?.nameID });
 }
 
 function failToFindUser(_profile: Profile | null, done: VerifiedCallback) {
@@ -43,9 +47,13 @@ function failToFindUser(_profile: Profile | null, done: VerifiedCallback) {
 
 function createStrategy(
   options: Partial<PassportSamlConstructorConfig> = {},
-  verify: VerifyWithoutRequest = findUser,
+  verify: { signon?: VerifyWithoutRequest; logout?: VerifyWithoutRequest } = {},
 ) {
-  return new SamlStrategy({ ...CONFIG, ...options }, verify, verify);
+  return new SamlStrategy(
+    { ...CONFIG, ...options },
+    verify.signon ?? signonVerify,
+    verify.logout ?? logoutVerify,
+  );
 }
 
 interface Answer {
@@ -224,7 +232,7 @@ describe("Strategy()", function () {
     });
 
     it("is not answered if the verify function returns an error", async function () {
-      const strategy = createStrategy({}, failToFindUser);
+      const strategy = createStrategy({}, { logout: failToFindUser });
 
       expect(
         await errorFrom(authenticate(strategy, redirectRequest(signed(LOGOUT_REQUEST)))),
@@ -320,7 +328,7 @@ describe("Strategy()", function () {
       });
     });
 
-    it("is still accepted after a copy with a second RelayState was rejected", async function () {
+    it("is accepted only once, even after a copy with a second RelayState was rejected", async function () {
       const cacheProvider = new InMemoryCacheProvider();
       await cacheProvider.saveAsync("_logout", new Date().toISOString());
       const strategy = createStrategy({
@@ -335,6 +343,9 @@ describe("Strategy()", function () {
       );
       const { passedOn } = await authenticate(strategy, redirectRequest(queryString));
       expect(passedOn).to.equal(true);
+      expect(await errorFrom(authenticate(strategy, redirectRequest(queryString)))).to.equal(
+        "InResponseTo is not valid",
+      );
     });
 
     it("is accepted unsigned if allowUnsignedRedirectLogout is not set", async function () {
@@ -373,18 +384,21 @@ describe("Strategy()", function () {
     });
 
     it("is answered with its RelayState even if the verify function clears the body", async function () {
-      function clearBody(req: Request, profile: Profile | null, done: VerifiedCallback) {
-        req.body = undefined;
-        findUser(profile, done);
-      }
-      const config = { ...CONFIG, ...options, passReqToCallback: true };
-      const request = postRequest("SAMLRequest", "logout_request_with_good_signature.xml");
-
-      const { redirectedTo } = await authenticate(
-        new SamlStrategy(config, clearBody, clearBody),
-        request,
+      const strategy = new SamlStrategy(
+        { ...CONFIG, ...options, passReqToCallback: true },
+        (_req: Request, profile: Profile | null, done: VerifiedCallback) =>
+          signonVerify(profile, done),
+        (req: Request, profile: Profile | null, done: VerifiedCallback) => {
+          req.body = undefined;
+          logoutVerify(profile, done);
+        },
       );
+      const request = postRequest("SAMLRequest", "logout_request_with_good_signature.xml");
+      const user = { name: "ONELOGIN_f92cc1834efc0f73e9c09f482fce80037a6251e7" };
 
+      const { redirectedTo } = await authenticate(strategy, { ...request, user });
+
+      expect(logoutStatus(redirectedTo)).to.equal("urn:oasis:names:tc:SAML:2.0:status:Success");
       expect(redirectedTo?.searchParams.get("RelayState")).to.equal("idp-state");
     });
 
@@ -414,11 +428,11 @@ describe("Strategy()", function () {
 
       const { user } = await authenticate(createStrategy(options), request);
 
-      expect(user).to.deep.equal({ name: "vincent.vega@evil-corp.com" });
+      expect(user).to.deep.equal({ loggedInAs: "vincent.vega@evil-corp.com" });
     });
 
     it("does not log in anyone if the verify function finds no user", async function () {
-      const strategy = createStrategy(options, (_profile, done) => done(null));
+      const strategy = createStrategy(options, { signon: (_profile, done) => done(null) });
       const request = postRequest(
         "SAMLResponse",
         "signatures/valid/response.root-signed.assertion-unsigned.xml",
@@ -437,7 +451,7 @@ describe("Strategy()", function () {
       );
 
       expect(
-        await errorFrom(authenticate(createStrategy(options, failToFindUser), request)),
+        await errorFrom(authenticate(createStrategy(options, { signon: failToFindUser }), request)),
       ).to.equal("The user database is down");
     });
 
@@ -457,8 +471,8 @@ describe("Strategy()", function () {
     function createMultiSamlStrategy(options: Partial<PassportSamlConstructorConfig>) {
       return new MultiSamlStrategy(
         { ...CONFIG, getSamlOptions: (_req, done) => done(null, options) },
-        findUser,
-        findUser,
+        signonVerify,
+        logoutVerify,
       );
     }
 
