@@ -99,8 +99,8 @@ function authenticate(
     };
     try {
       strategy.authenticate(received as unknown as Request, options);
-    } catch (err) {
-      reject(new Error(`authenticate() threw instead of calling error(): ${err}`));
+    } catch {
+      reject(new Error("authenticate() threw instead of calling error()"));
     }
   });
 }
