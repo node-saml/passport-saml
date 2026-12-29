@@ -60,6 +60,7 @@ interface Answer {
   redirectedTo?: URL;
   sentForm?: string;
   user?: unknown;
+  info?: unknown;
   passedOn?: boolean;
   failedWith?: number;
   sessionEnded: boolean;
@@ -74,7 +75,7 @@ function authenticate(
   return new Promise<Answer>((resolve, reject) => {
     let sessionEnded = false;
     strategy.redirect = (url) => resolve({ redirectedTo: new URL(url), sessionEnded });
-    strategy.success = (user) => resolve({ user, sessionEnded });
+    strategy.success = (user, info) => resolve({ user, info, sessionEnded });
     strategy.pass = () => resolve({ passedOn: true, sessionEnded });
     strategy.fail = (_challenge: unknown, status?: number) =>
       resolve({ failedWith: status, sessionEnded });
@@ -201,6 +202,12 @@ describe("Strategy()", function () {
 
       expect(sentForm).to.contain('name="username" value="user@example.com"');
     });
+
+    it("reports an error if entryPoint is not set", async function () {
+      const strategy = createStrategy({ entryPoint: undefined });
+
+      expect(await errorFrom(authenticate(strategy, {}))).to.equal("entryPoint is required");
+    });
   });
 
   describe("starting a logout", function () {
@@ -214,6 +221,35 @@ describe("Strategy()", function () {
       );
 
       expect(redirectedTo?.href).to.match(/^https:\/\/idp\.example\.com\/slo\?SAMLRequest=/);
+    });
+
+    it("sends the RelayState and the additionalParams given to authenticate()", async function () {
+      const { redirectedTo } = await authenticate(
+        createStrategy(),
+        { user, query: { RelayState: "/goodbye" } },
+        { samlFallback: "logout-request", additionalParams: { locale: "fr" } },
+      );
+
+      expect(redirectedTo?.searchParams.get("RelayState")).to.equal("/goodbye");
+      expect(redirectedTo?.searchParams.get("locale")).to.equal("fr");
+    });
+
+    it("reports an error if entryPoint is not set", async function () {
+      const strategy = createStrategy({ entryPoint: undefined });
+
+      expect(
+        await errorFrom(authenticate(strategy, { user }, { samlFallback: "logout-request" })),
+      ).to.equal("entryPoint is required");
+    });
+
+    it("gives the callback of logout() an error if entryPoint is not set", async function () {
+      const strategy = createStrategy({ entryPoint: undefined });
+
+      const err = await new Promise<Error | null>((resolve) => {
+        strategy.logout({ user } as unknown as RequestWithUser, resolve);
+      });
+
+      expect(err?.message).to.equal("entryPoint is required");
     });
 
     it("gives the callback of logout() a URL with the RelayState", async function () {
@@ -248,6 +284,25 @@ describe("Strategy()", function () {
 
       expect(logoutStatus(redirectedTo)).to.equal("urn:oasis:names:tc:SAML:2.0:status:Requester");
       expect(sessionEnded).to.equal(true);
+    });
+
+    it("is answered with the additionalParams given to authenticate()", async function () {
+      const request = redirectRequest(signed(LOGOUT_REQUEST));
+
+      const { redirectedTo } = await authenticate(createStrategy(), request, {
+        additionalParams: { locale: "fr" },
+      });
+
+      expect(redirectedTo?.searchParams.has("SAMLResponse")).to.equal(true);
+      expect(redirectedTo?.searchParams.get("locale")).to.equal("fr");
+    });
+
+    it("reports an error if entryPoint is not set, because it cannot be answered", async function () {
+      const strategy = createStrategy({ entryPoint: undefined });
+
+      expect(
+        await errorFrom(authenticate(strategy, redirectRequest(signed(LOGOUT_REQUEST)))),
+      ).to.equal("entryPoint is required");
     });
 
     it("is not answered if the verify function returns an error", async function () {
@@ -456,6 +511,20 @@ describe("Strategy()", function () {
       const { user } = await authenticate(createStrategy(options), request);
 
       expect(user).to.deep.equal({ loggedInAs: "vincent.vega@evil-corp.com" });
+    });
+
+    it("gives the application the info from the verify function", async function () {
+      const strategy = createStrategy(options, {
+        signon: (_profile, done) => done(null, {}, { message: "Welcome back" }),
+      });
+      const request = postRequest(
+        "SAMLResponse",
+        "signatures/valid/response.root-signed.assertion-unsigned.xml",
+      );
+
+      const { info } = await authenticate(strategy, request);
+
+      expect(info).to.deep.equal({ message: "Welcome back" });
     });
 
     it("does not log in anyone if the verify function finds no user", async function () {
