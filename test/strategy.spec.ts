@@ -11,6 +11,7 @@ import {
   AuthenticateOptions,
   PassportSamlConstructorConfig,
   RequestWithUser,
+  StrategyOptionsCallback,
   VerifiedCallback,
   VerifyWithoutRequest,
 } from "../src/types";
@@ -22,16 +23,16 @@ const IDP_CERT = readFileSync("./test/static/acme_tools_com.cert", "utf-8");
 // Verifies the signed messages in `test/static/` that the POST-binding tests use.
 const POST_CERT = readFileSync("./test/static/cert.pem", "utf-8");
 
-const CONFIG: PassportSamlConstructorConfig = {
+const CONFIG_WITHOUT_IDP_ISSUER: PassportSamlConstructorConfig = {
   callbackUrl: "https://sp.example.com/callback",
   issuer: "https://sp.example.com",
   entryPoint: "https://idp.example.com/sso",
   logoutUrl: "https://idp.example.com/slo",
   idpCert: IDP_CERT,
-  idpIssuer: "https://idp.example.com",
   validateInResponseTo: ValidateInResponseTo.never,
   rejectReplayedAssertions: false,
 };
+const CONFIG = { ...CONFIG_WITHOUT_IDP_ISSUER, idpIssuer: "https://idp.example.com" };
 
 // These return different users, so that a test fails if the strategy calls the wrong one.
 function signonVerify(profile: Profile | null, done: VerifiedCallback) {
@@ -53,6 +54,14 @@ function createStrategy(
     { ...CONFIG, ...options },
     verify.signon ?? signonVerify,
     verify.logout ?? logoutVerify,
+  );
+}
+
+function createMultiSamlStrategy(options?: Partial<PassportSamlConstructorConfig>) {
+  return new MultiSamlStrategy(
+    { ...CONFIG, getSamlOptions: (_req, done) => done(null, options) },
+    signonVerify,
+    logoutVerify,
   );
 }
 
@@ -97,6 +106,23 @@ async function errorFrom(answer: Promise<Answer>) {
     () => "no error",
     (err: Error) => err.message,
   );
+}
+
+function startLogout(strategy: MultiSamlStrategy) {
+  const request = { user: { nameID: "some user", nameIDFormat: "persistent" } };
+  return new Promise<string | null | undefined>((resolve, reject) => {
+    strategy.logout(request as unknown as RequestWithUser, (err, url) =>
+      err ? reject(err) : resolve(url),
+    );
+  });
+}
+
+function generateMetadata(strategy: MultiSamlStrategy) {
+  return new Promise<string | undefined>((resolve, reject) => {
+    strategy.generateServiceProviderMetadata({} as Request, null, null, (err, metadata) =>
+      err ? reject(err) : resolve(metadata),
+    );
+  });
 }
 
 function logoutStatus(url?: URL) {
@@ -495,14 +521,6 @@ describe("Strategy()", function () {
   });
 
   describe("options from MultiSamlStrategy", function () {
-    function createMultiSamlStrategy(options: Partial<PassportSamlConstructorConfig>) {
-      return new MultiSamlStrategy(
-        { ...CONFIG, getSamlOptions: (_req, done) => done(null, options) },
-        signonVerify,
-        logoutVerify,
-      );
-    }
-
     it("accept an unsigned logout if allowUnsignedRedirectLogout is not set", async function () {
       const strategy = createMultiSamlStrategy({});
 
@@ -519,19 +537,6 @@ describe("Strategy()", function () {
       );
     });
 
-    it("reject another issuer if idpIssuer is a getter of a class", async function () {
-      class Provider {
-        get idpIssuer() {
-          return "https://other.example.com";
-        }
-      }
-      const strategy = createMultiSamlStrategy(new Provider());
-
-      expect(
-        await errorFrom(authenticate(strategy, redirectRequest(signed(LOGOUT_REQUEST)))),
-      ).to.match(/^Unknown SAML issuer/);
-    });
-
     it("accept any issuer under idpIssuer: false", async function () {
       const strategy = createMultiSamlStrategy({ idpIssuer: false });
       const request = redirectRequest(signed(logoutRequestFrom("https://other.example.com")));
@@ -539,6 +544,156 @@ describe("Strategy()", function () {
       const { redirectedTo } = await authenticate(strategy, request);
 
       expect(redirectedTo?.searchParams.has("SAMLResponse")).to.equal(true);
+    });
+  });
+
+  describe("options that MultiSamlStrategy inherits from a class", function () {
+    class Provider {
+      get idpIssuer(): string | undefined {
+        return "https://other.example.com";
+      }
+    }
+    const loginStart = { query: {} };
+
+    it("reject a message from another issuer", async function () {
+      const request = redirectRequest(signed(LOGOUT_REQUEST));
+
+      expect(
+        await errorFrom(authenticate(createMultiSamlStrategy(new Provider()), request)),
+      ).to.match(/^Unknown SAML issuer. Expected: https:\/\/other\.example\.com /);
+    });
+
+    it("come from the nearest class that sets them", async function () {
+      class RenamedProvider extends Provider {
+        get idpIssuer() {
+          return "https://renamed.example.com";
+        }
+      }
+      const strategy = createMultiSamlStrategy(new RenamedProvider());
+
+      expect(
+        await errorFrom(authenticate(strategy, redirectRequest(signed(LOGOUT_REQUEST)))),
+      ).to.match(/^Unknown SAML issuer. Expected: https:\/\/renamed\.example\.com /);
+    });
+
+    it("leave the constructor's value in place if they are undefined", async function () {
+      class ProviderWithoutIssuer {
+        get idpIssuer() {
+          return undefined;
+        }
+      }
+      const strategy = createMultiSamlStrategy(new ProviderWithoutIssuer());
+      const request = redirectRequest(signed(logoutRequestFrom("https://other.example.com")));
+
+      expect(await errorFrom(authenticate(strategy, request))).to.match(
+        /^Unknown SAML issuer. Expected: https:\/\/idp\.example\.com /,
+      );
+    });
+
+    it("can be methods that use private fields", async function () {
+      class ProviderWithIds {
+        #id = "_from_private_field";
+        generateUniqueId() {
+          return this.#id;
+        }
+      }
+      const strategy = createMultiSamlStrategy(new ProviderWithIds());
+
+      const { redirectedTo } = await authenticate(strategy, loginStart);
+
+      const request = Buffer.from(redirectedTo?.searchParams.get("SAMLRequest") ?? "", "base64");
+      expect(inflateRawSync(request).toString()).to.contain('ID="_from_private_field"');
+    });
+
+    it("apply when a logout starts", async function () {
+      class ProviderWithLogoutUrl {
+        get logoutUrl() {
+          return "https://other.example.com/slo";
+        }
+      }
+      const strategy = createMultiSamlStrategy(new ProviderWithLogoutUrl());
+
+      expect(await startLogout(strategy)).to.match(/^https:\/\/other\.example\.com\/slo\?/);
+    });
+
+    it("apply to the metadata", async function () {
+      class ProviderWithIssuer {
+        get issuer() {
+          return "https://other-sp.example.com";
+        }
+      }
+      const strategy = createMultiSamlStrategy(new ProviderWithIssuer());
+
+      expect(await generateMetadata(strategy)).to.contain(
+        'entityID="https://other-sp.example.com"',
+      );
+    });
+
+    it("can be given to the constructor, with an inherited getSamlOptions", async function () {
+      class StrategyConfig extends Provider {
+        #samlOptions = CONFIG_WITHOUT_IDP_ISSUER;
+        get name() {
+          return "custom";
+        }
+        getSamlOptions(
+          _req: Request,
+          done: StrategyOptionsCallback<PassportSamlConstructorConfig>,
+        ) {
+          done(null, this.#samlOptions);
+        }
+      }
+      const strategy = new MultiSamlStrategy(new StrategyConfig(), signonVerify, logoutVerify);
+
+      expect(strategy.name).to.equal("custom");
+      expect(
+        await errorFrom(authenticate(strategy, redirectRequest(signed(LOGOUT_REQUEST)))),
+      ).to.match(/^Unknown SAML issuer. Expected: https:\/\/other\.example\.com /);
+    });
+
+    it("report that rejectReplayedAssertions needs a shared cacheProvider", async function () {
+      class ReplayRejectingProvider {
+        get rejectReplayedAssertions() {
+          return true;
+        }
+      }
+      const strategy = createMultiSamlStrategy(new ReplayRejectingProvider());
+
+      expect(await errorFrom(authenticate(strategy, loginStart))).to.contain(
+        "needs a cacheProvider shared across requests for rejectReplayedAssertions: true",
+      );
+    });
+
+    it("report the error of a getter that throws", async function () {
+      class FailingProvider {
+        get idpIssuer(): string {
+          throw new Error("The provider is not loaded");
+        }
+      }
+      const strategy = createMultiSamlStrategy(new FailingProvider());
+
+      expect(await errorFrom(authenticate(strategy, loginStart))).to.equal(
+        "The provider is not loaded",
+      );
+    });
+  });
+
+  describe("MultiSamlStrategy without options from getSamlOptions", function () {
+    it("starts a login with the constructor's options", async function () {
+      const { redirectedTo } = await authenticate(createMultiSamlStrategy(), { query: {} });
+
+      expect(redirectedTo?.href).to.match(/^https:\/\/idp\.example\.com\/sso\?/);
+    });
+
+    it("starts a logout with the constructor's options", async function () {
+      expect(await startLogout(createMultiSamlStrategy())).to.match(
+        /^https:\/\/idp\.example\.com\/slo\?/,
+      );
+    });
+
+    it("generates metadata with the constructor's options", async function () {
+      expect(await generateMetadata(createMultiSamlStrategy())).to.contain(
+        'entityID="https://sp.example.com"',
+      );
     });
   });
 
