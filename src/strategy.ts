@@ -2,7 +2,7 @@ import { Strategy as PassportStrategy } from "passport-strategy";
 import { strict as assert } from "assert";
 import * as url from "url";
 import { Profile, SAML } from "@node-saml/node-saml";
-import { PassportSamlConfig } from "./types";
+import { PassportSamlConstructorConfig } from "./types";
 import {
   AuthenticateOptions,
   RequestWithUser,
@@ -23,16 +23,16 @@ export abstract class AbstractStrategy extends PassportStrategy {
   _passReqToCallback?: boolean;
 
   constructor(
-    options: PassportSamlConfig,
+    options: PassportSamlConstructorConfig,
     signonVerify: VerifyWithRequest,
     logoutVerify: VerifyWithRequest,
   );
   constructor(
-    options: PassportSamlConfig,
+    options: PassportSamlConstructorConfig,
     signonVerify: VerifyWithoutRequest,
     logoutVerify: VerifyWithoutRequest,
   );
-  constructor(options: PassportSamlConfig, signonVerify: never, logoutVerify: never) {
+  constructor(options: PassportSamlConstructorConfig, signonVerify: never, logoutVerify: never) {
     super();
     if (typeof options === "function") {
       throw new Error("Mandatory SAML options missing");
@@ -68,17 +68,14 @@ export abstract class AbstractStrategy extends PassportStrategy {
     const validateCallback = async ({
       profile,
       loggedOut,
+      relayState,
     }: {
       profile: Profile | null;
       loggedOut: boolean;
+      relayState?: string;
     }) => {
       if (loggedOut) {
         if (profile != null) {
-          // Echo the RelayState from where its binding carries it, before a verifier given `req`
-          // can change it. SAML 2.0 Bindings, sections 3.4.3 and 3.5.3.
-          // https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf
-          const RelayState = isRedirectBinding ? req.query.RelayState : req.body.RelayState;
-
           // When logging out a user, use the consumer's `validate` function to check that
           // the `profile` associated with the logout request resolves to the same user
           // as the `profile` associated with the current session.
@@ -100,7 +97,7 @@ export abstract class AbstractStrategy extends PassportStrategy {
             } else {
               this._saml.getLogoutResponseUrl(
                 profile,
-                RelayState,
+                relayState as string, // `undefined` sends none, which node-saml's type leaves out
                 options,
                 userMatch,
                 redirectIfSuccess,
@@ -175,9 +172,17 @@ export abstract class AbstractStrategy extends PassportStrategy {
 
     if (isRedirectBinding) {
       const originalQuery = url.parse(req.url).query ?? "";
+      // 6.0.0 rejects an unsigned message. Until then, accept one unless the application chose.
+      this._saml.options.allowUnsignedRedirectLogout ??= true;
       this._saml
-        .validateRedirectAsync(req.query, originalQuery)
-        .then(validateCallback)
+        .validateRedirectAsync(originalQuery)
+        .then((result) => {
+          // The application reads `req.query`, so what it holds has to be what was validated.
+          if (req.query.RelayState != null && req.query.RelayState !== result.relayState) {
+            throw new Error("The parsed query has a RelayState that the query string does not");
+          }
+          return validateCallback(result);
+        })
         .catch((err) => this.error(err));
     } else if (req.body?.SAMLResponse) {
       this._saml
@@ -187,7 +192,10 @@ export abstract class AbstractStrategy extends PassportStrategy {
     } else if (req.body?.SAMLRequest) {
       this._saml
         .validatePostRequestAsync(req.body)
-        .then(validateCallback)
+        // Read before a verify function that is given `req` can change it.
+        // SAML 2.0 Bindings, section 3.5.3
+        // https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf
+        .then((result) => validateCallback({ ...result, relayState: req.body.RelayState }))
         .catch((err) => this.error(err));
     } else {
       const requestHandler = {

@@ -1,15 +1,19 @@
 "use strict";
 
+import { sign } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { deflateRawSync } from "node:zlib";
 import type * as express from "express";
 import { expect } from "chai";
 import * as sinon from "sinon";
-import { Strategy as SamlStrategy } from "../src";
-import { Profile, SAML } from "@node-saml/node-saml";
+import { MultiSamlStrategy, Strategy as SamlStrategy } from "../src";
+import { Profile, SAML, ValidateInResponseTo } from "@node-saml/node-saml";
 import {
   RequestWithUser,
   VerifiedCallback,
   VerifyWithoutRequest,
   PassportSamlConfig,
+  PassportSamlConstructorConfig,
 } from "../src/types";
 import { FAKE_CERT } from "./types";
 
@@ -242,69 +246,6 @@ describe("Strategy()", function () {
       });
     });
 
-    describe("Redirect-binding logout request", function () {
-      let strategy: SamlStrategy;
-      let redirectLogoutRequest: RequestWithUser;
-
-      beforeEach(function () {
-        strategy = new SamlStrategy(
-          { idpCert: FAKE_CERT, issuer: "onesaml_login", callbackUrl: "https://www.example.com" },
-          function signonVerify(_profile: Profile | null, cb: VerifiedCallback) {
-            cb(new Error("Logout shouldn't call signon."));
-          },
-          function logoutVerify(profile: Profile | null, cb: VerifiedCallback) {
-            cb(null, { name: profile?.nameID });
-          },
-        );
-        validateRedirectAsyncStub.resolves({
-          profile: {
-            ID: "ID",
-            issuer: "issuer",
-            nameID: "some user",
-            nameIDFormat: "nameIDFormat",
-          },
-          loggedOut: true,
-        });
-        redirectLogoutRequest = {
-          query: { SAMLRequest: "request" },
-          url: "https://www.example.com/?SAMLRequest=request",
-          user: { name: "some user" },
-          logout: logoutSpy,
-          res: { send: noop },
-        } as unknown as RequestWithUser;
-      });
-
-      it("returns the RelayState from the query string in the LogoutResponse", function (done) {
-        redirectLogoutRequest.query.RelayState = "idp-relay-state";
-        redirectLogoutRequest.url =
-          "https://www.example.com/?SAMLRequest=request&RelayState=idp-relay-state";
-
-        strategy.authenticate(redirectLogoutRequest, {});
-
-        setImmediate(() => {
-          sinon.assert.notCalled(errorStub);
-          sinon.assert.calledOnceWithMatch(
-            getLogoutResponseUrlStub,
-            sinon.match.any,
-            "idp-relay-state",
-          );
-          done();
-        });
-      });
-
-      it("ignores a RelayState in the body, which the query string's signature does not cover", function (done) {
-        redirectLogoutRequest.body = { RelayState: "https://evil.example" };
-
-        strategy.authenticate(redirectLogoutRequest, {});
-
-        setImmediate(() => {
-          sinon.assert.notCalled(errorStub);
-          sinon.assert.calledOnceWithMatch(getLogoutResponseUrlStub, sinon.match.any, undefined);
-          done();
-        });
-      });
-    });
-
     describe("POST-binding logout request", function () {
       const config = {
         idpCert: FAKE_CERT,
@@ -534,6 +475,175 @@ describe("Strategy()", function () {
         sinon.assert.calledOnceWithMatch(successStub, requestWithUserPostRequest.user, undefined);
         done();
       });
+    });
+  });
+
+  describe("incoming logout requests", function () {
+    // Resolves to the URL the user is redirected to.
+    function receive(
+      request: object,
+      options: Partial<PassportSamlConstructorConfig> & { idpCert: string },
+      useMultiSamlStrategy = false,
+    ) {
+      return new Promise<URL>((resolve, reject) => {
+        const config = {
+          callbackUrl: "https://sp.example.com/callback",
+          issuer: "https://sp.example.com",
+          entryPoint: "https://idp.example.com/sso",
+          logoutUrl: "https://idp.example.com/slo",
+          idpIssuer: "https://idp.example.com",
+          validateInResponseTo: ValidateInResponseTo.never,
+          rejectReplayedAssertions: false,
+          ...options,
+        };
+        const signonVerify = (_profile: Profile | null, done: VerifiedCallback) =>
+          done(new Error("Logout shouldn't call signon."));
+        const logoutVerify = (profile: Profile | null, done: VerifiedCallback) =>
+          done(null, { name: profile?.nameID });
+        const strategy = useMultiSamlStrategy
+          ? new MultiSamlStrategy(
+              { getSamlOptions: (_req, done) => done(null, config) },
+              signonVerify,
+              logoutVerify,
+            )
+          : new SamlStrategy(config, signonVerify, logoutVerify);
+        strategy.redirect = (url) => resolve(new URL(url));
+        strategy.error = reject;
+        strategy.authenticate(
+          {
+            user: { name: "some user" },
+            logout: (done: () => void) => done(),
+            ...request,
+          } as never,
+          {},
+        );
+      });
+    }
+
+    async function rejection(result: Promise<unknown>) {
+      return result.then(
+        () => "not rejected",
+        (err: Error) => err.message,
+      );
+    }
+
+    describe("Redirect-binding logout request", function () {
+      function logoutQuery(relayState?: string) {
+        const logoutRequest = `<samlp:LogoutRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_request" Version="2.0" IssueInstant="${new Date().toISOString()}"><saml:Issuer>https://idp.example.com</saml:Issuer><saml:NameID>some user</saml:NameID></samlp:LogoutRequest>`;
+        const message = encodeURIComponent(deflateRawSync(logoutRequest).toString("base64"));
+        return relayState == null
+          ? `SAMLRequest=${message}`
+          : `SAMLRequest=${message}&RelayState=${encodeURIComponent(relayState)}`;
+      }
+
+      function signed(query: string) {
+        const sigAlg = encodeURIComponent("http://www.w3.org/2001/04/xmldsig-more#rsa-sha256");
+        const octets = `${query}&SigAlg=${sigAlg}`;
+        const idpKey = readFileSync("./test/static/acme_tools_com.key", "utf-8");
+        const signature = sign("sha256", Buffer.from(octets), idpKey).toString("base64");
+        return `${octets}&Signature=${encodeURIComponent(signature)}`;
+      }
+
+      function receiveLogout(
+        queryString: string,
+        { request = {}, options = {}, useMultiSamlStrategy = false } = {},
+      ) {
+        const query = Object.fromEntries(new URLSearchParams(queryString));
+        const idpCert = readFileSync("./test/static/acme_tools_com.cert", "utf-8");
+        return receive(
+          { url: `/logout/callback?${queryString}`, query, ...request },
+          { idpCert, ...options },
+          useMultiSamlStrategy,
+        );
+      }
+
+      it("is answered with its RelayState", async function () {
+        // `'` is signed as it is, but a URL parser escapes it.
+        const url = await receiveLogout(signed(logoutQuery("idp's state")));
+
+        expect(url.href).to.match(/^https:\/\/idp\.example\.com\/slo\?SAMLResponse=/);
+        expect(url.searchParams.get("RelayState")).to.equal("idp's state");
+      });
+
+      it("is answered without a RelayState that only the body has", async function () {
+        const url = await receiveLogout(signed(logoutQuery()), {
+          request: { body: { RelayState: "https://evil.example" } },
+        });
+
+        expect(url.searchParams.has("SAMLResponse")).to.equal(true);
+        expect(url.searchParams.has("RelayState")).to.equal(false);
+      });
+
+      it("is rejected if its RelayState was changed after it was signed", async function () {
+        const queryString = signed(logoutQuery("idp-state")).replace("idp-state", "evil-state");
+
+        expect(await rejection(receiveLogout(queryString))).to.equal("Invalid query signature");
+      });
+
+      it("is rejected if the application's parser read a RelayState that is not signed", async function () {
+        // Express 4 reads `[RelayState]` as `RelayState`.
+        const queryString = `${signed(logoutQuery())}&[RelayState]=https://evil.example`;
+        const query = { SAMLRequest: "request", RelayState: "https://evil.example" };
+
+        expect(await rejection(receiveLogout(queryString, { request: { query } }))).to.equal(
+          "The parsed query has a RelayState that the query string does not",
+        );
+      });
+
+      it("is accepted unsigned if allowUnsignedRedirectLogout is not set", async function () {
+        const url = await receiveLogout(logoutQuery("idp-state"));
+
+        expect(url.searchParams.has("SAMLResponse")).to.equal(true);
+        expect(url.searchParams.get("RelayState")).to.equal("idp-state");
+      });
+
+      it("is treated the same by MultiSamlStrategy", async function () {
+        const useMultiSamlStrategy = true;
+        const url = await receiveLogout(logoutQuery("idp-state"), {
+          useMultiSamlStrategy,
+          options: { idpIssuer: false },
+        });
+        const refused = receiveLogout(logoutQuery(), {
+          useMultiSamlStrategy,
+          options: { allowUnsignedRedirectLogout: false },
+        });
+
+        expect(url.searchParams.get("RelayState")).to.equal("idp-state");
+        expect(await rejection(refused)).to.equal("The query string has no Signature parameter");
+      });
+
+      it("is rejected unsigned under allowUnsignedRedirectLogout: false", async function () {
+        const options = { allowUnsignedRedirectLogout: false };
+
+        expect(await rejection(receiveLogout(logoutQuery(), { options }))).to.equal(
+          "The query string has no Signature parameter",
+        );
+      });
+
+      it("is rejected from another issuer, and accepted under idpIssuer: false", async function () {
+        const queryString = signed(logoutQuery());
+
+        expect(
+          await rejection(receiveLogout(queryString, { options: { idpIssuer: "https://other" } })),
+        ).to.match(/^Unknown SAML issuer/);
+        const url = await receiveLogout(queryString, { options: { idpIssuer: false } });
+        expect(url.searchParams.has("SAMLResponse")).to.equal(true);
+      });
+    });
+
+    it("answers a signed POST-binding logout request with its RelayState", async function () {
+      const message = readFileSync("./test/static/logout_request_with_good_signature.xml");
+      const url = await receive(
+        {
+          url: "/logout/callback",
+          query: {},
+          body: { SAMLRequest: message.toString("base64"), RelayState: "idp-state" },
+        },
+        { idpCert: readFileSync("./test/static/cert.pem", "utf-8"), idpIssuer: false },
+      );
+
+      expect(url.searchParams.has("SAMLResponse")).to.equal(true);
+      expect(url.searchParams.get("RelayState")).to.equal("idp-state");
     });
   });
 

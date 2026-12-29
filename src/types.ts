@@ -1,6 +1,6 @@
 import type * as express from "express";
 import * as passport from "passport";
-import { Profile, SamlConfig } from "@node-saml/node-saml";
+import { Profile, SamlConfig, SamlConstructorConfig } from "@node-saml/node-saml";
 
 export interface AuthenticateOptions extends passport.AuthenticateOptions {
   samlFallback?: "login-request" | "logout-request";
@@ -36,9 +36,12 @@ export type VerifyWithoutRequest = (profile: Profile | null, done: VerifiedCallb
 
 export type PassportSamlConfig = SamlConfig & StrategyOptions;
 
+/** A `PassportSamlConfig` in which `idpIssuer: false` chooses not to check the issuer. */
+export type PassportSamlConstructorConfig = SamlConstructorConfig & StrategyOptions;
+
 export type StrategyOptionsCallback = (
   err: Error | null,
-  samlOptions?: Partial<PassportSamlConfig>,
+  samlOptions?: Partial<PassportSamlConstructorConfig>,
 ) => void;
 
 interface BaseMultiStrategyConfig {
@@ -47,6 +50,10 @@ interface BaseMultiStrategyConfig {
 
 export type MultiStrategyConfig = Partial<PassportSamlConfig> &
   StrategyOptions &
+  BaseMultiStrategyConfig;
+
+/** A `MultiStrategyConfig` in which `idpIssuer: false` chooses not to check the issuer. */
+export type MultiStrategyConstructorConfig = Partial<PassportSamlConstructorConfig> &
   BaseMultiStrategyConfig;
 
 export class ErrorWithXmlStatus extends Error {
