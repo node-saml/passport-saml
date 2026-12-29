@@ -1,7 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Ask a question on Discussions area (NEW!)
+  - name: Ask a question in Discussions
     url: https://github.com/node-saml/passport-saml/discussions
-    about: Recommended place for questions, debates, consultation.
-  - name: Ask a question on StackOverflow
+    about: The best place for questions and discussion.
+  - name: Ask a question on Stack Overflow
     url: https://stackoverflow.com/questions/tagged/passport-saml
+    about: Use the passport-saml tag.
