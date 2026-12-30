@@ -361,6 +361,19 @@ describe("Strategy()", function () {
       );
     });
 
+    it("is not answered with success if a wrapper around logout() passes on an error", async function () {
+      const request = {
+        ...redirectRequest(signed(LOGOUT_REQUEST)),
+        logout: (...args: ((err: Error) => void)[]) => {
+          setTimeout(() => args[0](new Error("The session store is down")), 50);
+        },
+      };
+
+      expect(await errorFrom(authenticate(createStrategy(), request))).to.equal(
+        "The session store is down",
+      );
+    });
+
     it("is answered if the application's logout() returns a promise and takes no callback", async function () {
       const request = { ...redirectRequest(signed(LOGOUT_REQUEST)), logout: async () => {} };
 

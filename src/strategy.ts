@@ -97,8 +97,8 @@ export abstract class AbstractStrategy extends PassportStrategy {
                 }
                 resolve(undefined);
               });
-              // Passport before 0.6 and `@fastify/passport` never call the callback.
-              if (req.logout.length === 0) {
+              // `@fastify/passport` returns a promise and never calls the callback.
+              if (req.logout.length === 0 && ended instanceof Promise) {
                 resolve(ended);
               }
             });
