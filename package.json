@@ -35,7 +35,7 @@
   "scripts": {
     "build": "tsc",
     "changelog": "gren changelog --override --generate --head master",
-    "lint": "eslint --ext .ts \"**/*.ts\" --cache && npm run prettier-check",
+    "lint": "eslint --no-color --ext .ts \"**/*.ts\" --cache && npm run prettier-check",
     "lint-watch": "onchange -k -p 100 \"**/*.ts\" -- eslint {{file}}",
     "lint:fix": "eslint --ext .ts --fix src && npm run prettier-format",
     "prepare": "tsc",
@@ -54,7 +54,7 @@
     "watch": "concurrently --kill-others \"npm:*-watch\""
   },
   "dependencies": {
-    "@node-saml/node-saml": "^5.2.0",
+    "@node-saml/node-saml": "^5.3.0",
     "@types/express": "^4.17.25",
     "@types/passport": "^1.0.17",
     "@types/passport-strategy": "^0.2.38",
