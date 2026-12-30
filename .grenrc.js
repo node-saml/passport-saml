@@ -1,11 +1,3 @@
-// The only fix in this release was merged from a private advisory, so it has no pull request.
-const releasesWithoutPullRequests = {
-  "v3.2.2": `
-#### 🐛 Bug Fixes
-
-- [**security**] Refuse a signature if the message has more than one root element (CVE-2022-39299) [GHSA-m974-647v-whv7](https://github.com/node-saml/passport-saml/security/advisories/GHSA-m974-647v-whv7)`,
-};
-
 module.exports = {
   dataSource: "prs",
   prefix: "",
@@ -25,6 +17,15 @@ module.exports = {
     "github_actions",
   ],
   ignoreIssuesWith: ["duplicate"],
+  commitNotes: {
+    // Merged from a private advisory, so it has no pull request.
+    "8b7e3f5a91": {
+      title: "Refuse a signature if the message has more than one root element (CVE-2022-39299)",
+      labels: ["security"],
+      url: "https://github.com/node-saml/passport-saml/security/advisories/GHSA-m974-647v-whv7",
+      text: "GHSA-m974-647v-whv7",
+    },
+  },
   tags: "all",
   groupBy: {
     "Major Changes": ["breaking-change"],
@@ -56,7 +57,7 @@ module.exports = {
     release: function (placeholders) {
       placeholders.body = placeholders.body.replace(
         "*No changelog for this release.*",
-        releasesWithoutPullRequests[placeholders.release] ?? "\n_No changelog for this release._",
+        "\n_No changelog for this release._",
       );
       return `## ${placeholders.release} (${placeholders.date})\n${placeholders.body}`;
     },
