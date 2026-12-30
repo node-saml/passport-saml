@@ -7,8 +7,8 @@ assignees: ""
 ---
 
 <!--
-Is it a vulnerability? Do not post it here. Report it privately:
-https://github.com/node-saml/passport-saml/security/advisories/new
+Is it a vulnerability? Do not post it here. Report it privately, as described in:
+https://github.com/node-saml/passport-saml/security/policy
 
 Give only the facts, and keep them short. Leave out background, guesses, and anything that you have not
 confirmed. Do not paste private keys or personal data. Do not paste the SAML message of a real user,
