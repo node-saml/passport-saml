@@ -194,8 +194,9 @@ for each provider too, as for `Strategy`. If you turn on either of the last two,
 
 The options that you pass to `done()` or to the constructor can be an instance of a class with
 getters. Pass the instance itself. **Do not copy it with `{ ...instance }`, because the copy loses
-every option that comes from a getter.** You may not get an error, and a security check such as
-`idpIssuer` can be off. A getter that returns `undefined` counts as not set.
+every option that the instance inherits, such as one from a getter of its class.** You may not get
+an error, and a security check such as `idpIssuer` can be off. A getter that returns `undefined`
+counts as not set.
 
 ```javascript
 class Provider {
@@ -211,8 +212,13 @@ done(null, new Provider());
 const sharedOptions = { idpIssuer: "https://idp.example.com" };
 done(null, { ...sharedOptions, audience: "https://sp.example.com" });
 
-// Do not do this: the copy has no `idpIssuer`, so the issuer may not be checked
+// This is OK: an object that inherits its options from another object
+const tenantOptions = Object.create(sharedOptions);
+done(null, tenantOptions);
+
+// Do not do this: these copies have no `idpIssuer`, so the issuer may not be checked
 done(null, { ...new Provider() });
+done(null, { ...tenantOptions });
 ```
 
 `MultiSamlStrategy` builds a new `node-saml` `SAML` instance from the merged options for each
