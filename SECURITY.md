@@ -7,19 +7,21 @@ that backports it after the fix is public.
 
 ## Reporting a vulnerability
 
-Do not open a public issue or pull request. Report it privately to the correct project:
+Do not open a public issue or pull request. Find the library that has the problem, and report it
+privately to that project only:
 
-- [Report it to node-saml](https://github.com/node-saml/node-saml/security/advisories/new) if the
-  problem is in how node-saml creates, reads, or validates a SAML message.
-- [Report it to passport-saml](https://github.com/node-saml/passport-saml/security/advisories/new)
-  if the problem is in how the strategy handles a request, a user, a session, or its own options.
-
-If you are not sure, report it to passport-saml. Do not report it to both.
+- [passport-saml](https://github.com/node-saml/passport-saml/security/advisories/new): how the
+  strategy handles a request, a user, a session, or its own options.
+- [node-saml](https://github.com/node-saml/node-saml/security/advisories/new): how a SAML message is
+  created, read, or validated.
+- [xml-crypto](https://github.com/node-saml/xml-crypto/security/advisories/new): how an XML
+  signature is created or checked.
+- Any other library: follow the security policy of that project. We do not fix or work around its
+  problems here.
 
 Keep the report short. Describe one vulnerability in each report, and include:
 
-- the versions of `@node-saml/passport-saml` and `@node-saml/node-saml` that you tested (test the
-  latest releases first)
+- the versions of the libraries that you tested (test the latest releases first)
 - the smallest code, options, and request that show the problem
 - what an attacker gains, and what they need first, such as a message with a valid signature
 
