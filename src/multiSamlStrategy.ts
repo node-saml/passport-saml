@@ -54,7 +54,7 @@ function missingSharedCacheError(
   );
 }
 
-// Object spread would miss the getters and methods that a config inherits from its class.
+// Not `{ ...defaults, ...config }`, which loses the getters if `config` is a class instance.
 function mergeOptions<T extends object>(defaults: object, config: object): T {
   return new Proxy(config, {
     get(target, name) {

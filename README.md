@@ -193,9 +193,9 @@ for each provider too, as for `Strategy`. If you turn on either of the last two,
 `cacheProvider`, as described below.
 
 The options that you pass to `done()` or to the constructor can be an instance of a class with
-getters. A getter that returns `undefined` counts as not set. Do not copy the instance with
-`{ ...instance }`, because the copy does not have the getters. If the class has a `cacheProvider`,
-it must be the same object for every request.
+getters. Pass the instance itself. **Do not copy it with `{ ...instance }`, because the copy loses
+every option that comes from a getter.** You may not get an error, and a security check such as
+`idpIssuer` can be off. A getter that returns `undefined` counts as not set.
 
 `MultiSamlStrategy` builds a new `node-saml` `SAML` instance from the merged options for each
 request. If those options have no `cacheProvider`, each instance starts with its own empty in-memory
@@ -221,6 +221,7 @@ async function getSamlOptions(req, done) {
     if (!cacheProviders.has(provider.id)) {
       cacheProviders.set(provider.id, new InMemoryCacheProvider());
     }
+    // Only copy `samlOptions` if it is a plain object. A copy of a class instance loses its getters.
     done(null, { ...provider.samlOptions, cacheProvider: cacheProviders.get(provider.id) });
   } catch (err) {
     done(err);
