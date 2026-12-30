@@ -9,8 +9,11 @@ import type { Request } from "express";
 import { AbstractStrategy, MultiSamlStrategy, Strategy as SamlStrategy } from "../src";
 import {
   AuthenticateOptions,
+  MultiStrategyConfig,
+  MultiStrategyConstructorConfig,
   PassportSamlConstructorConfig,
   RequestWithUser,
+  StrategyOptionsCallback,
   VerifiedCallback,
   VerifyWithoutRequest,
 } from "../src/types";
@@ -22,16 +25,16 @@ const IDP_CERT = readFileSync("./test/static/acme_tools_com.cert", "utf-8");
 // Verifies the signed messages in `test/static/` that the POST-binding tests use.
 const POST_CERT = readFileSync("./test/static/cert.pem", "utf-8");
 
-const CONFIG: PassportSamlConstructorConfig = {
+const CONFIG_WITHOUT_IDP_ISSUER: PassportSamlConstructorConfig = {
   callbackUrl: "https://sp.example.com/callback",
   issuer: "https://sp.example.com",
   entryPoint: "https://idp.example.com/sso",
   logoutUrl: "https://idp.example.com/slo",
   idpCert: IDP_CERT,
-  idpIssuer: "https://idp.example.com",
   validateInResponseTo: ValidateInResponseTo.never,
   rejectReplayedAssertions: false,
 };
+const CONFIG = { ...CONFIG_WITHOUT_IDP_ISSUER, idpIssuer: "https://idp.example.com" };
 
 // These return different users, so that a test fails if the strategy calls the wrong one.
 function signonVerify(profile: Profile | null, done: VerifiedCallback) {
@@ -56,10 +59,19 @@ function createStrategy(
   );
 }
 
+function createMultiSamlStrategy(options?: Partial<PassportSamlConstructorConfig>) {
+  return new MultiSamlStrategy(
+    { ...CONFIG, getSamlOptions: (_req, done) => done(null, options) },
+    signonVerify,
+    logoutVerify,
+  );
+}
+
 interface Answer {
   redirectedTo?: URL;
   sentForm?: string;
   user?: unknown;
+  info?: unknown;
   passedOn?: boolean;
   failedWith?: number;
   sessionEnded: boolean;
@@ -74,10 +86,10 @@ function authenticate(
   return new Promise<Answer>((resolve, reject) => {
     let sessionEnded = false;
     strategy.redirect = (url) => resolve({ redirectedTo: new URL(url), sessionEnded });
-    strategy.success = (user) => resolve({ user, sessionEnded });
+    strategy.success = (user, info) => resolve({ user, info, sessionEnded });
     strategy.pass = () => resolve({ passedOn: true, sessionEnded });
-    strategy.fail = (_challenge: unknown, status?: number) =>
-      resolve({ failedWith: status, sessionEnded });
+    strategy.fail = (info: unknown, status?: number) =>
+      resolve({ failedWith: status, info, sessionEnded });
     strategy.error = reject;
     const received = {
       user: { name: "some user" },
@@ -88,14 +100,42 @@ function authenticate(
       res: { send: (sentForm: string) => resolve({ sentForm, sessionEnded }) },
       ...request,
     };
-    strategy.authenticate(received as unknown as Request, options);
+    try {
+      strategy.authenticate(received as unknown as Request, options);
+    } catch {
+      reject(new Error("authenticate() threw instead of calling error()"));
+    }
   });
 }
 
-async function errorFrom(answer: Promise<Answer>) {
+async function errorFrom(answer: Promise<unknown>) {
   return answer.then(
     () => "no error",
     (err: Error) => err.message,
+  );
+}
+
+/** Resolves to what the callback received, and rejects with the error it received. */
+function callbackResult<T>(start: (callback: (err: Error | null, result?: T) => void) => void) {
+  return new Promise<T | undefined>((resolve, reject) => {
+    try {
+      start((err, result) => (err ? reject(err) : resolve(result)));
+    } catch {
+      reject(new Error("threw instead of calling the callback"));
+    }
+  });
+}
+
+function startLogout(strategy: SamlStrategy | MultiSamlStrategy) {
+  const request = { user: { nameID: "some user", nameIDFormat: "persistent" } };
+  return callbackResult<string | null>((callback) =>
+    strategy.logout(request as unknown as RequestWithUser, callback),
+  );
+}
+
+function generateMetadata(strategy: MultiSamlStrategy) {
+  return callbackResult<string>((callback) =>
+    strategy.generateServiceProviderMetadata({} as Request, null, null, callback),
   );
 }
 
@@ -201,6 +241,12 @@ describe("Strategy()", function () {
 
       expect(sentForm).to.contain('name="username" value="user@example.com"');
     });
+
+    it("reports an error if entryPoint is not set", async function () {
+      const strategy = createStrategy({ entryPoint: undefined });
+
+      expect(await errorFrom(authenticate(strategy, {}))).to.equal("entryPoint is required");
+    });
   });
 
   describe("starting a logout", function () {
@@ -214,6 +260,31 @@ describe("Strategy()", function () {
       );
 
       expect(redirectedTo?.href).to.match(/^https:\/\/idp\.example\.com\/slo\?SAMLRequest=/);
+    });
+
+    it("sends the RelayState and the additionalParams given to authenticate()", async function () {
+      const { redirectedTo } = await authenticate(
+        createStrategy(),
+        { user, query: { RelayState: "/goodbye" } },
+        { samlFallback: "logout-request", additionalParams: { locale: "fr" } },
+      );
+
+      expect(redirectedTo?.searchParams.get("RelayState")).to.equal("/goodbye");
+      expect(redirectedTo?.searchParams.get("locale")).to.equal("fr");
+    });
+
+    it("reports an error if neither logoutUrl nor entryPoint is set", async function () {
+      const strategy = createStrategy({ logoutUrl: undefined, entryPoint: undefined });
+
+      expect(
+        await errorFrom(authenticate(strategy, { user }, { samlFallback: "logout-request" })),
+      ).to.equal("entryPoint is required");
+    });
+
+    it("gives the callback of logout() an error if neither logoutUrl nor entryPoint is set", async function () {
+      const strategy = createStrategy({ logoutUrl: undefined, entryPoint: undefined });
+
+      expect(await errorFrom(startLogout(strategy))).to.equal("entryPoint is required");
     });
 
     it("gives the callback of logout() a URL with the RelayState", async function () {
@@ -248,6 +319,25 @@ describe("Strategy()", function () {
 
       expect(logoutStatus(redirectedTo)).to.equal("urn:oasis:names:tc:SAML:2.0:status:Requester");
       expect(sessionEnded).to.equal(true);
+    });
+
+    it("is answered with the additionalParams given to authenticate()", async function () {
+      const request = redirectRequest(signed(LOGOUT_REQUEST));
+
+      const { redirectedTo } = await authenticate(createStrategy(), request, {
+        additionalParams: { locale: "fr" },
+      });
+
+      expect(redirectedTo?.searchParams.has("SAMLResponse")).to.equal(true);
+      expect(redirectedTo?.searchParams.get("locale")).to.equal("fr");
+    });
+
+    it("reports an error if neither logoutUrl nor entryPoint is set", async function () {
+      const strategy = createStrategy({ logoutUrl: undefined, entryPoint: undefined });
+
+      expect(
+        await errorFrom(authenticate(strategy, redirectRequest(signed(LOGOUT_REQUEST)))),
+      ).to.equal("entryPoint is required");
     });
 
     it("is not answered if the verify function returns an error", async function () {
@@ -471,8 +561,26 @@ describe("Strategy()", function () {
       expect(user).to.deep.equal({ loggedInAs: "vincent.vega@evil-corp.com" });
     });
 
+    it("gives the application the info from the verify function", async function () {
+      const strategy = createStrategy(options, {
+        signon: (_profile, done) => done(null, { name: "vincent" }, { message: "Welcome back" }),
+      });
+      const request = postRequest(
+        "SAMLResponse",
+        "signatures/valid/response.root-signed.assertion-unsigned.xml",
+      );
+
+      expect(await authenticate(strategy, request)).to.deep.equal({
+        user: { name: "vincent" },
+        info: { message: "Welcome back" },
+        sessionEnded: false,
+      });
+    });
+
     it("does not log in anyone if the verify function finds no user", async function () {
-      const strategy = createStrategy(options, { signon: (_profile, done) => done(null) });
+      const strategy = createStrategy(options, {
+        signon: (_profile, done) => done(null, undefined, { message: "Unknown user" }),
+      });
       const request = postRequest(
         "SAMLResponse",
         "signatures/valid/response.root-signed.assertion-unsigned.xml",
@@ -480,6 +588,7 @@ describe("Strategy()", function () {
 
       expect(await authenticate(strategy, request)).to.deep.equal({
         failedWith: 401,
+        info: { message: "Unknown user" },
         sessionEnded: false,
       });
     });
@@ -508,14 +617,6 @@ describe("Strategy()", function () {
   });
 
   describe("options from MultiSamlStrategy", function () {
-    function createMultiSamlStrategy(options: Partial<PassportSamlConstructorConfig>) {
-      return new MultiSamlStrategy(
-        { ...CONFIG, getSamlOptions: (_req, done) => done(null, options) },
-        signonVerify,
-        logoutVerify,
-      );
-    }
-
     it("accept an unsigned logout if allowUnsignedRedirectLogout is not set", async function () {
       const strategy = createMultiSamlStrategy({});
 
@@ -539,6 +640,204 @@ describe("Strategy()", function () {
       const { redirectedTo } = await authenticate(strategy, request);
 
       expect(redirectedTo?.searchParams.has("SAMLResponse")).to.equal(true);
+    });
+  });
+
+  describe("options that MultiSamlStrategy inherits from a class", function () {
+    class Provider {
+      get idpIssuer(): string | undefined {
+        return "https://other.example.com";
+      }
+    }
+    const loginStart = { query: {} };
+
+    it("reject a message from another issuer", async function () {
+      const request = redirectRequest(signed(LOGOUT_REQUEST));
+
+      expect(
+        await errorFrom(authenticate(createMultiSamlStrategy(new Provider()), request)),
+      ).to.match(/^Unknown SAML issuer. Expected: https:\/\/other\.example\.com /);
+    });
+
+    it("come from the nearest class that sets them", async function () {
+      class RenamedProvider extends Provider {
+        get idpIssuer() {
+          return "https://renamed.example.com";
+        }
+      }
+      const strategy = createMultiSamlStrategy(new RenamedProvider());
+
+      expect(
+        await errorFrom(authenticate(strategy, redirectRequest(signed(LOGOUT_REQUEST)))),
+      ).to.match(/^Unknown SAML issuer. Expected: https:\/\/renamed\.example\.com /);
+    });
+
+    it("leave the constructor's value in place if they are undefined", async function () {
+      class ProviderWithoutIssuer {
+        get idpIssuer() {
+          return undefined;
+        }
+      }
+      const strategy = createMultiSamlStrategy(new ProviderWithoutIssuer());
+      const request = redirectRequest(signed(logoutRequestFrom("https://other.example.com")));
+
+      expect(await errorFrom(authenticate(strategy, request))).to.match(
+        /^Unknown SAML issuer. Expected: https:\/\/idp\.example\.com /,
+      );
+    });
+
+    it("apply when a logout starts", async function () {
+      class ProviderWithLogoutUrl {
+        get logoutUrl() {
+          return "https://other.example.com/slo";
+        }
+      }
+      const strategy = createMultiSamlStrategy(new ProviderWithLogoutUrl());
+
+      expect(await startLogout(strategy)).to.match(/^https:\/\/other\.example\.com\/slo\?/);
+    });
+
+    it("apply to the metadata", async function () {
+      class ProviderWithIssuer {
+        get issuer() {
+          return "https://other-sp.example.com";
+        }
+      }
+      const strategy = createMultiSamlStrategy(new ProviderWithIssuer());
+
+      expect(await generateMetadata(strategy)).to.contain(
+        'entityID="https://other-sp.example.com"',
+      );
+    });
+
+    it("can be given to the constructor, with an inherited getSamlOptions", async function () {
+      class StrategyConfig extends Provider {
+        #samlOptions = CONFIG_WITHOUT_IDP_ISSUER;
+        get name() {
+          return "custom";
+        }
+        getSamlOptions(
+          _req: Request,
+          done: StrategyOptionsCallback<PassportSamlConstructorConfig>,
+        ) {
+          done(null, this.#samlOptions);
+        }
+      }
+      const strategy = new MultiSamlStrategy(new StrategyConfig(), signonVerify, logoutVerify);
+
+      expect(strategy.name).to.equal("custom");
+      expect(
+        await errorFrom(authenticate(strategy, redirectRequest(signed(LOGOUT_REQUEST)))),
+      ).to.match(/^Unknown SAML issuer. Expected: https:\/\/other\.example\.com /);
+    });
+
+    it("report that rejectReplayedAssertions needs a shared cacheProvider", async function () {
+      class ReplayRejectingProvider {
+        get rejectReplayedAssertions() {
+          return true;
+        }
+      }
+      const strategy = createMultiSamlStrategy(new ReplayRejectingProvider());
+
+      expect(await errorFrom(authenticate(strategy, loginStart))).to.contain(
+        "needs a cacheProvider shared across requests for rejectReplayedAssertions: true",
+      );
+    });
+
+    it("do not include a getter that is not an option, so it can throw", async function () {
+      class ProviderWithTenant extends Provider {
+        get tenant(): string {
+          throw new Error("The tenant is not loaded");
+        }
+      }
+      const strategy = createMultiSamlStrategy(new ProviderWithTenant());
+
+      const { redirectedTo } = await authenticate(strategy, loginStart);
+
+      expect(redirectedTo?.searchParams.has("SAMLRequest")).to.equal(true);
+    });
+
+    it("report the error of a getter that throws", async function () {
+      class FailingProvider {
+        get idpIssuer(): string {
+          throw new Error("The provider is not loaded");
+        }
+      }
+      const strategy = createMultiSamlStrategy(new FailingProvider());
+
+      expect(await errorFrom(authenticate(strategy, loginStart))).to.equal(
+        "The provider is not loaded",
+      );
+      expect(await errorFrom(startLogout(strategy))).to.equal("The provider is not loaded");
+      expect(await errorFrom(generateMetadata(strategy))).to.equal("The provider is not loaded");
+    });
+  });
+
+  it("reports an error from getSamlOptions instead of using the constructor's options", async function () {
+    const strategy = new MultiSamlStrategy(
+      { ...CONFIG, getSamlOptions: (_req, done) => done(new Error("Unknown provider")) },
+      signonVerify,
+      logoutVerify,
+    );
+
+    expect(await errorFrom(authenticate(strategy, { query: {} }))).to.equal("Unknown provider");
+    expect(await errorFrom(startLogout(strategy))).to.equal("Unknown provider");
+    expect(await errorFrom(generateMetadata(strategy))).to.equal("Unknown provider");
+  });
+
+  it("lets a plain object from getSamlOptions unset an option of the constructor", async function () {
+    const url = await startLogout(createMultiSamlStrategy({ logoutUrl: undefined }));
+
+    // Without a logoutUrl, node-saml uses the entryPoint.
+    expect(url).to.match(/^https:\/\/idp\.example\.com\/sso\?/);
+  });
+
+  it("lets the options of MultiSamlStrategy be an object without a prototype", async function () {
+    // `import * as options from "./saml-config.js"` gives an application such an object.
+    const options: MultiStrategyConstructorConfig = Object.assign(Object.create(null), CONFIG, {
+      getSamlOptions: ((_req, done) => done(null)) as MultiStrategyConfig["getSamlOptions"],
+    });
+    const strategy = new MultiSamlStrategy(options, signonVerify, logoutVerify);
+
+    const { redirectedTo } = await authenticate(strategy, { query: {} });
+
+    expect(redirectedTo?.href).to.match(/^https:\/\/idp\.example\.com\/sso\?/);
+  });
+
+  it("does not change MultiSamlStrategy if the application reuses its options object", async function () {
+    const options: MultiStrategyConstructorConfig = {
+      ...CONFIG,
+      getSamlOptions(_req, done) {
+        done(null, { issuer: this.issuer });
+      },
+    };
+    delete options.logoutUrl;
+    const strategy = new MultiSamlStrategy(options, signonVerify, logoutVerify);
+
+    options.issuer = "https://other-sp.example.com";
+    options.logoutUrl = "https://other.example.com/slo";
+
+    expect(await generateMetadata(strategy)).to.contain('entityID="https://sp.example.com"');
+    expect(await startLogout(strategy)).to.match(/^https:\/\/idp\.example\.com\/sso\?/);
+  });
+
+  describe("MultiSamlStrategy without options from getSamlOptions", function () {
+    it("starts a login with the constructor's options", async function () {
+      const { redirectedTo } = await authenticate(createMultiSamlStrategy(), { query: {} });
+
+      expect(redirectedTo?.href).to.match(/^https:\/\/idp\.example\.com\/sso\?/);
+    });
+
+    it("starts a logout with the constructor's options", async function () {
+      expect(await startLogout(createMultiSamlStrategy())).to.match(
+        /^https:\/\/idp\.example\.com\/slo\?/,
+      );
+    });
+
+    it("generates metadata with the constructor's options", async function () {
+      expect(await generateMetadata(createMultiSamlStrategy())).to.contain(
+        'entityID="https://sp.example.com"',
+      );
     });
   });
 

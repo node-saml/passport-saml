@@ -192,6 +192,33 @@ can go in the constructor. `callbackUrl`, `issuer` and `idpCert` must be set aft
 for each provider too, as for `Strategy`. If you turn on either of the last two, it needs a
 `cacheProvider`, as described below.
 
+The options that you pass to `done()` or to the constructor can inherit from a class or another
+object. An inherited option that is `undefined` counts as not set. Be careful when you copy such an
+object, because a security check can then be off without an error:
+
+```javascript
+class Provider {
+  get idpIssuer() {
+    return "https://idp.example.com";
+  }
+}
+
+// This is OK: the instance itself
+done(null, new Provider());
+
+// This is OK: a copy of a plain object
+const sharedOptions = { idpIssuer: "https://idp.example.com" };
+done(null, { ...sharedOptions, audience: "https://sp.example.com" });
+
+// This is OK: an object that inherits its options from another object
+const tenantOptions = Object.create(sharedOptions);
+done(null, tenantOptions);
+
+// Do not do this: these copies lose every inherited option
+done(null, { ...new Provider() });
+done(null, { ...tenantOptions });
+```
+
 `MultiSamlStrategy` builds a new `node-saml` `SAML` instance from the merged options for each
 request. If those options have no `cacheProvider`, each instance starts with its own empty in-memory
 cache, and the callback never finds the request ID recorded when the login started. With
@@ -216,6 +243,7 @@ async function getSamlOptions(req, done) {
     if (!cacheProviders.has(provider.id)) {
       cacheProviders.set(provider.id, new InMemoryCacheProvider());
     }
+    // Only copy `samlOptions` if it is a plain object. A copy of a class instance loses its getters.
     done(null, { ...provider.samlOptions, cacheProvider: cacheProviders.get(provider.id) });
   } catch (err) {
     done(err);
