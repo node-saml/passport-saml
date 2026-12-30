@@ -195,8 +195,7 @@ for each provider too, as for `Strategy`. If you turn on either of the last two,
 The options that you pass to `done()` or to the constructor can be an instance of a class with
 getters. Pass the instance itself. **Do not copy it with `{ ...instance }`, because the copy loses
 every option that the instance inherits, such as one from a getter of its class.** You may not get
-an error, and a security check such as `idpIssuer` can be off. A getter that returns `undefined`
-counts as not set.
+an error, and a security check can be off. A getter that returns `undefined` counts as not set.
 
 ```javascript
 class Provider {
@@ -216,7 +215,7 @@ done(null, { ...sharedOptions, audience: "https://sp.example.com" });
 const tenantOptions = Object.create(sharedOptions);
 done(null, tenantOptions);
 
-// Do not do this: these copies have no `idpIssuer`, so the issuer may not be checked
+// Do not do this: these copies lose every inherited option
 done(null, { ...new Provider() });
 done(null, { ...tenantOptions });
 ```
