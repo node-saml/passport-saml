@@ -197,6 +197,24 @@ getters. Pass the instance itself. **Do not copy it with `{ ...instance }`, beca
 every option that comes from a getter.** You may not get an error, and a security check such as
 `idpIssuer` can be off. A getter that returns `undefined` counts as not set.
 
+```javascript
+class Provider {
+  get idpIssuer() {
+    return "https://idp.example.com";
+  }
+}
+
+// This is OK: the instance itself
+done(null, new Provider());
+
+// This is OK: a copy of a plain object
+const sharedOptions = { idpIssuer: "https://idp.example.com" };
+done(null, { ...sharedOptions, audience: "https://sp.example.com" });
+
+// Do not do this: the copy has no `idpIssuer`, so the issuer may not be checked
+done(null, { ...new Provider() });
+```
+
 `MultiSamlStrategy` builds a new `node-saml` `SAML` instance from the merged options for each
 request. If those options have no `cacheProvider`, each instance starts with its own empty in-memory
 cache, and the callback never finds the request ID recorded when the login started. With
