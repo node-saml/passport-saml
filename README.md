@@ -192,10 +192,9 @@ can go in the constructor. `callbackUrl`, `issuer` and `idpCert` must be set aft
 for each provider too, as for `Strategy`. If you turn on either of the last two, it needs a
 `cacheProvider`, as described below.
 
-The options that you pass to `done()` or to the constructor can be an instance of a class with
-getters. Pass the instance itself. **Do not copy it with `{ ...instance }`, because the copy loses
-every option that the instance inherits, such as one from a getter of its class.** You may not get
-an error, and a security check can be off. A getter that returns `undefined` counts as not set.
+The options that you pass to `done()` or to the constructor can inherit from a class or another
+object. An inherited option that is `undefined` counts as not set. Be careful when you copy such an
+object, because a security check can then be off without an error:
 
 ```javascript
 class Provider {
