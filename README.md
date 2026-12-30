@@ -12,12 +12,13 @@
 
 [![NPM](https://nodei.co/npm/@node-saml/passport-saml.png?downloads=true&downloadRank=true&stars=true)](https://www.npmjs.com/package/@node-saml/passport-saml)
 
-This is a [SAML 2.0](https://en.wikipedia.org/wiki/SAML_2.0) authentication provider for
-[Passport](https://www.passportjs.org/), the Node.js authentication library.
+Passport-SAML is a [SAML 2.0](https://en.wikipedia.org/wiki/SAML_2.0) authentication provider for
+[Passport](https://www.passportjs.org/), the authentication library for Node.js.
 
-Passport-SAML has been tested to work with OneLogin, Okta, Shibboleth,
-[SimpleSAMLphp](https://simplesamlphp.org/) based Identity Providers, and with
-[Active Directory Federation Services](https://en.wikipedia.org/wiki/Active_Directory_Federation_Services).
+Passport-SAML has been tested with these identity providers: OneLogin, Okta, Shibboleth, providers
+based on [SimpleSAMLphp](https://simplesamlphp.org/), and
+[Active Directory Federation Services](https://en.wikipedia.org/wiki/Active_Directory_Federation_Services)
+(ADFS).
 
 ## Sponsors
 
@@ -31,46 +32,47 @@ npm install @node-saml/passport-saml
 
 ## Usage
 
-Passport-SAML is the service provider (SP) side of a SAML login: it sends users to your identity
-provider (IdP) to log in, and validates the response the IdP sends back. Register your site with the
-IdP first; most IdPs accept the
-[metadata](#generateserviceprovidermetadata-decryptioncert-signingcert-) that Passport-SAML
-generates. From the IdP you need its single sign-on URL, for `entryPoint`, and its signing
-certificate, for `idpCert`.
+Passport-SAML is the service provider (SP) side of a SAML login. It sends users to your identity
+provider (IdP) to log in. Then it validates the response that the IdP sends back.
 
-The examples use ES modules: save them as `.mjs` files, or set `"type": "module"` in `package.json`.
-With CommonJS, `require()` the same names. The examples use `https://sp.example.com` for your site
-and `https://idp.example.com` for the IdP.
+First, register your site with the IdP. Most IdPs accept the
+[metadata](#generateserviceprovidermetadata-decryptioncert-signingcert-) that Passport-SAML
+generates. You need two values from the IdP:
+
+- its single sign-on URL, for `entryPoint`
+- its signing certificate, for `idpCert`
+
+The examples use ES modules. Save them as `.mjs` files, or set `"type": "module"` in `package.json`.
+With CommonJS, use `require()` with the same names. In the examples, `https://sp.example.com` is
+your site, and `https://idp.example.com` is the IdP.
 
 ### Configure strategy
 
-Most of the configuration options for the Strategy constructor are passed through to the underlying
-`node-saml` library. For more details on the configuration options and how the underlying SAML flows
-work, see the
-[node-saml documentation](https://github.com/node-saml/node-saml/blob/master/README.md)
+Passport-SAML passes most options of the `Strategy` constructor to the Node-SAML library. The
+[Node-SAML documentation](https://github.com/node-saml/node-saml/blob/master/README.md) describes
+those options, and how SAML logins and logouts work.
 
 #### Config parameter details
 
-These are the Strategy parameters related directly to `passport-saml`. For the full list of
-parameters, see the
-[node-saml documentation](https://github.com/node-saml/node-saml/blob/master/README.md)
+These options belong to Passport-SAML. For all other options, see the
+[Node-SAML documentation](https://github.com/node-saml/node-saml/blob/master/README.md).
 
-- `additionalParams`: an object with parameters to add to every message sent to the IdP. In a
-  redirect, they are query parameters. With `authnRequestBinding: "HTTP-POST"`, they are hidden
-  fields in the login form. You can also pass `additionalParams` to `passport.authenticate()`. Those
-  replace any configured parameters with the same name, from `additionalParams`,
-  `additionalAuthorizeParams` or `additionalLogoutParams`.
-- `passReqToCallback`: if truthy, `req` will be passed as the first argument to the verify callback
-  (default: `false`)
-- `name`: Optionally, provide a custom name. (default: `saml`). Useful if you want to instantiate
-  the strategy multiple times with different configurations, allowing users to authenticate against
-  multiple different SAML targets from the same site. You'll need to use a unique set of URLs for
-  each target, and use this custom name when calling `passport.authenticate()` as well.
+- `additionalParams`: an object with parameters to add to every message that Passport-SAML sends to
+  the IdP. In a redirect, they are query parameters. With `authnRequestBinding: "HTTP-POST"`, they
+  are hidden fields in the login form. You can also pass `additionalParams` to
+  `passport.authenticate()`. Those replace any configured parameters with the same name, from
+  `additionalParams`, `additionalAuthorizeParams`, or `additionalLogoutParams`.
+- `passReqToCallback`: if this is truthy, the sign-on and logout functions receive `req` as their
+  first argument. The default is `false`.
+- `name`: the name of the strategy. The default is `saml`. Set it if you create more than one
+  strategy, for example so that users of one site can log in with different IdPs. Use different URLs
+  for each IdP, and pass the name to `passport.authenticate()`.
 
 #### Examples
 
-The IdP sends its response to `callbackUrl`;
-[Provide the authentication callback](#provide-the-authentication-callback) adds the route for it.
+The IdP sends its response to `callbackUrl`.
+[Provide the authentication callback](#provide-the-authentication-callback) shows how to add the
+route for it.
 
 ```javascript
 import { readFileSync } from "node:fs";
@@ -109,43 +111,43 @@ const samlStrategy = new SamlStrategy(
 passport.use(samlStrategy);
 ```
 
-`findUserByEmail()` and `findUserByNameID()` stand in for your own user lookups. `profile` holds the
-SAML assertion's `nameID` and attributes; `profile.email` comes from an `email` or `mail` attribute,
-if the IdP sends one.
+Replace `findUserByEmail()` and `findUserByNameID()` with your own functions that find a user.
+`profile` contains the `nameID` and the attributes from the SAML assertion. `profile.email` comes
+from an `email` or `mail` attribute, if the IdP sends one.
 
-- **Sign-on:** call `done(null, user)` to log the user in. A missing user (`null`, `undefined` or
-  `false`) fails the login, and `done(err)` reports an error.
-- **Logout:** runs when the IdP sends a `LogoutRequest`. Passport-SAML compares the user you return
-  with `req.user`, using `assert.deepStrictEqual`, and tells the IdP the logout succeeded only if
-  they match. It logs out the current session either way.
+- **Sign-on:** call `done(null, user)` to log the user in. If there is no user (`null`, `undefined`,
+  or `false`), the login fails. Call `done(err)` to report an error.
+- **Logout:** this function runs when the IdP sends a `LogoutRequest`. Passport-SAML compares the
+  user that you return with `req.user`, using `assert.deepStrictEqual`. It tells the IdP that the
+  logout succeeded only if they match. It logs out the current session in both cases.
 
-Set `idpIssuer` to the entity ID of your IdP. A message from another issuer is then rejected. To not
-check the issuer, set it to `false`. Some IdPs sign for more than one issuer with the same key.
-Without this check, a message from any of them is accepted. If `idpIssuer` is not set, `node-saml`
-logs a warning, and its next major version requires it.
+Set `idpIssuer` to the entity ID of your IdP. Passport-SAML then rejects a message from another
+issuer. To turn off this check, set `idpIssuer` to `false`. Some IdPs sign for more than one issuer
+with the same key. Without this check, Passport-SAML accepts a message from any of them. If
+`idpIssuer` is not set, Node-SAML logs a warning. Its next major version requires this option.
 
 Set `allowUnsignedRedirectLogout` to `false` if your IdP signs its logout messages. This option is
 only for the Redirect binding. The POST binding always requires a signature. Nothing in an unsigned
-message is authenticated, so anyone can send one. If the option is not set, an unsigned message is
-accepted, and `node-saml` logs a warning. If your IdP does not sign its logout messages, ask its
-administrator to turn signing on. Until then, set the option to `true`. Version 6 will reject
+message is authenticated, so anyone can send one. If the option is not set, Passport-SAML accepts an
+unsigned message, and Node-SAML logs a warning. If your IdP does not sign its logout messages, ask
+its administrator to turn on signing. Until then, set the option to `true`. Version 6 will reject
 unsigned messages.
 
-Set `validateInResponseTo` and `rejectReplayedAssertions`. If one of them is not set, `node-saml`
-logs a warning. Its next major version requires `validateInResponseTo`, and rejects a replayed
-assertion by default.
+Set `validateInResponseTo` and `rejectReplayedAssertions`. If one of them is not set, Node-SAML logs
+a warning. Its next major version requires `validateInResponseTo`, and rejects a replayed assertion
+by default.
 
 - `validateInResponseTo: "always"` also rejects a login that the IdP starts. The
   [InResponseTo](https://github.com/node-saml/node-saml/blob/master/README.md#inresponseto) section
-  of the `node-saml` documentation describes the other values.
+  of the Node-SAML documentation describes the other values.
 - Both options keep IDs in a `cacheProvider`. By default, it uses the memory of the process. If more
   than one process handles your logins and logouts, set a
   [shared one](https://github.com/node-saml/node-saml/blob/master/README.md#cache-provider).
 
 ### Configure strategy for multiple providers
 
-To choose the SAML configuration per request, use `MultiSamlStrategy` and pass it a `getSamlOptions`
-function:
+To choose the SAML configuration for each request, use `MultiSamlStrategy`. Pass it a
+`getSamlOptions` function:
 
 ```javascript
 import passport from "passport";
@@ -184,13 +186,18 @@ passport.use(
 );
 ```
 
-`getSamlOptions` runs on every request that reaches the strategy. `findProvider()` stands in for
-your own lookup. Call `done(null, options)` with that provider's configuration, or `done(err)`. The
-options are merged over the ones passed to `MultiSamlStrategy`, so settings shared by every provider
-can go in the constructor. `callbackUrl`, `issuer` and `idpCert` must be set after the merge. Set
-`idpIssuer`, `allowUnsignedRedirectLogout`, `validateInResponseTo` and `rejectReplayedAssertions`
-for each provider too, as for `Strategy`. If you turn on either of the last two, it needs a
-`cacheProvider`, as described below.
+`getSamlOptions` runs on every request that reaches the strategy. Replace `findProvider()` with your
+own function that finds the provider. Call `done(null, options)` with the options of that provider,
+or call `done(err)`.
+
+`MultiSamlStrategy` merges these options with the options that you pass to its constructor. If both
+set an option, it uses the one from `getSamlOptions`. You can thus put the options that all
+providers share in the constructor.
+
+After the merge, `callbackUrl`, `issuer`, and `idpCert` must be set. As for `Strategy`, also set
+`idpIssuer`, `allowUnsignedRedirectLogout`, `validateInResponseTo`, and `rejectReplayedAssertions`
+for each provider. If you turn on one of the last two, you also need a `cacheProvider`, as described
+below.
 
 The options that you pass to `done()` or to the constructor can inherit from a class or another
 object. An inherited option that is `undefined` counts as not set. Be careful when you copy such an
@@ -219,18 +226,23 @@ done(null, { ...new Provider() });
 done(null, { ...tenantOptions });
 ```
 
-`MultiSamlStrategy` builds a new `node-saml` `SAML` instance from the merged options for each
-request. If those options have no `cacheProvider`, each instance starts with its own empty in-memory
-cache, and the callback never finds the request ID recorded when the login started. With
-`validateInResponseTo: "always"`, no login could then complete, so `MultiSamlStrategy` reports an
-error when a login starts instead of sending the user to the IdP. With `"ifPresent"`, every response
-whose `Response` element carries `InResponseTo` is rejected. `rejectReplayedAssertions: true` needs
-the cache too, to recognize an assertion presented a second time, so without one `MultiSamlStrategy`
-reports an error when a login starts or a `SAMLResponse` is posted to it.
+For each request, `MultiSamlStrategy` creates a new Node-SAML `SAML` instance from the merged
+options. If those options have no `cacheProvider`, each instance starts with its own empty cache in
+memory. The callback then cannot find the request ID that was saved when the login started. The
+result depends on the option:
 
-Return a `cacheProvider` from `getSamlOptions`, the same one for a provider on every call, so a
-response finds the cache its request was recorded in. Within a single process, that can be an
-`InMemoryCacheProvider` from `@node-saml/node-saml`, one for each provider, created once:
+- **`validateInResponseTo: "always"`:** no login could succeed. `MultiSamlStrategy` therefore
+  reports an error when a login starts, and does not send the user to the IdP.
+- **`validateInResponseTo: "ifPresent"`:** every response with an `InResponseTo` on its `Response`
+  element is rejected.
+- **`rejectReplayedAssertions: true`:** an assertion that arrives a second time could not be
+  recognized. `MultiSamlStrategy` therefore reports an error when a login starts, or when it
+  receives a `SAMLResponse` in a POST.
+
+Return a `cacheProvider` from `getSamlOptions`. For one provider, always return the same
+`cacheProvider`. A response can then find the cache that contains the ID of its request. If your
+application runs in one process, you can use an `InMemoryCacheProvider` from `@node-saml/node-saml`.
+Create one for each provider, and only once:
 
 ```javascript
 import { InMemoryCacheProvider } from "@node-saml/node-saml";
@@ -251,26 +263,33 @@ async function getSamlOptions(req, done) {
 }
 ```
 
-One `cacheProvider` passed to the `MultiSamlStrategy` constructor also works, but all providers
-share it, so a response to one provider's request passes this check at another provider's callback.
+You can also pass one `cacheProvider` to the `MultiSamlStrategy` constructor, but then all providers
+share it. A response to a request for one provider then passes this check at the callback of another
+provider.
 
-When more than one process handles your logins and logouts, back the `cacheProvider` with a store
-they can all reach, such as Redis or your database. Keep the entries of each provider separate in
-that store, for example with a key prefix. It is an object with `saveAsync(key, value)`,
-`getAsync(key)` and `removeAsync(key)` methods, described by the `CacheProvider` TypeScript type.
-Two more methods are optional, and each must be one atomic operation in your store:
-`consumeAsync(key)` removes a key and returns its value, so that of two copies of a response
-arriving together only one is accepted, and `saveIfAbsentAsync(key, value, expiresAtMs)` saves a key
-only if it is absent and resolves to whether it did, which `rejectReplayedAssertions` requires.
-`node-saml` removes a request ID only when a response to it arrives, so have the store expire
-entries after `requestIdExpirationPeriodMs` (8 hours by default); otherwise the IDs of abandoned
-logins stay forever.
+More than one process can handle your logins and logouts. The `cacheProvider` must then use a store
+that all of them can reach, such as Redis or your database. Keep the entries of each provider
+separate in that store, for example with a key prefix.
+
+A `cacheProvider` is an object with the methods `saveAsync(key, value)`, `getAsync(key)`, and
+`removeAsync(key)`. The TypeScript type `CacheProvider` describes it. Two more methods are optional.
+Each of them must be one atomic operation in your store:
+
+- `consumeAsync(key)` removes a key and returns its value. If two copies of a response arrive at the
+  same moment, only one is accepted.
+- `saveIfAbsentAsync(key, value, expiresAtMs)` saves a key only if it is absent. It resolves to
+  `true` if it saved the key, and to `false` if not. `rejectReplayedAssertions` requires this
+  method.
+
+Node-SAML removes a request ID only when a response to that request arrives. Configure the store to
+delete entries after `requestIdExpirationPeriodMs`, which is 8 hours by default. If you do not, the
+store keeps the IDs of logins that users did not complete.
 
 ### Provide the authentication callback
 
-The IdP posts its response to `callbackUrl` as a form. Add a route for that path that parses the
-form body before `passport.authenticate()`. `express.urlencoded()` is built into Express 4.16 and
-later, including Express 5.
+The IdP posts its response to `callbackUrl` as a form. Add a route for that path. The route must
+parse the body of the form before it calls `passport.authenticate()`. Express 4.16 and later,
+including Express 5, contain `express.urlencoded()` for this.
 
 ```javascript
 app.post(
@@ -285,8 +304,8 @@ app.post(
 
 ### Authenticate requests
 
-Use `passport.authenticate()`, specifying `saml` as the strategy, on the route that starts a login.
-It sends the browser to the IdP's `entryPoint`:
+On the route that starts a login, call `passport.authenticate()` with the strategy name `saml`. It
+sends the browser to the `entryPoint` of the IdP:
 
 ```javascript
 app.get("/login", passport.authenticate("saml"));
@@ -304,36 +323,36 @@ app.get(
 With `authnRequestBinding: "HTTP-POST"`, these parameters are hidden fields in the form that the
 browser posts to the IdP.
 
-In addition to passing the `additionalParams` option to `passport.authenticate`, you can also pass
-`samlFallback`, either as "login-request" or "logout-request". By default, this is set to
-"login-request". However, in the case of the `req.query` and the `req.body` not containing a
-`SAMLRequest` or `SAMLResponse`, this can be used to dictate which request handler is used in cases
-where it can not be determined by these standard properties.
+You can also pass `samlFallback` to `passport.authenticate()`. It tells Passport-SAML what to do if
+`req.query` and `req.body` contain no `SAMLRequest` and no `SAMLResponse`:
+
+- `"login-request"` starts a login. This is the default.
+- `"logout-request"` starts a logout.
 
 ### Return users to where they started with `RelayState`
 
-`RelayState` is a short value that goes to the IdP with a SAML request and comes back, unchanged,
-with the IdP's response. Use it to send users back to the page they asked for before they had to log
-in.
+`RelayState` is a short value that you send to the IdP with a SAML request. The IdP returns it,
+unchanged, with its response. Use it to return users to the page that they asked for before they had
+to log in.
 
-To send one, put `RelayState` in the query string or form body of the request that starts the login.
-Passport-SAML sends it to the IdP alongside the `AuthnRequest`: as a query parameter with the
-HTTP-Redirect binding, or as a hidden form field with HTTP-POST. The `/login` route above needs no
-changes:
+To send a `RelayState`, put it in the query string or the form body of the request that starts the
+login. Passport-SAML sends it to the IdP with the `AuthnRequest`. With the HTTP-Redirect binding, it
+is a query parameter. With HTTP-POST, it is a hidden form field. You do not have to change the
+`/login` route above:
 
 ```javascript
 // When a page needs a logged-in user, send them to log in and remember where they were going
 res.redirect(`/login?RelayState=${encodeURIComponent(req.originalUrl)}`);
 ```
 
-The IdP posts it back to your callback URL along with the `SAMLResponse`, where it is available as
-`req.body.RelayState`. Passport-SAML passes it through without acting on it.
+The IdP posts the value to your callback URL with the `SAMLResponse`. You can read it from
+`req.body.RelayState`. Passport-SAML does not use it or change it.
 
-`RelayState` is not part of the signed SAML response: the IdP posts it as a separate form field, so
-anyone can change it on its way back to you. Treat it as untrusted input. Redirecting to it without
-checking it turns your callback into an
+The signature of a SAML response does not cover `RelayState`. The IdP posts it as a separate form
+field, so anyone can change it before it reaches you. Treat it as untrusted input. If you redirect
+to it without a check, your callback becomes an
 [open redirect](https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html).
-For example, follow it only when it is a path on your own site:
+For example, redirect to it only if it is a path on your own site:
 
 ```javascript
 app.post(
@@ -364,27 +383,32 @@ function localPathOr(value, fallback) {
 
 The SAML 2.0 bindings specification
 ([sections 3.4.3 and 3.5.3](https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf))
-limits `RelayState` to 80 bytes, so an IdP may reject a longer value. It also recommends protecting
-the value from tampering "by using a checksum, a pseudo-random value, or similar means". If your
-paths can be longer than 80 bytes, or you want that protection, store the destination on the server
-under a short random key and send the key as `RelayState` instead.
+limits `RelayState` to 80 bytes, so an IdP can reject a longer value. The specification also
+recommends that you protect the value from changes "by using a checksum, a pseudo-random value, or
+similar means".
 
-Logout works the same way. `RelayState` on the request that starts a logout, through
-`strategy.logout(req, callback)` or `samlFallback: "logout-request"`, is sent with the
-`LogoutRequest` and comes back with the IdP's `LogoutResponse`, in `req.query.RelayState` or
-`req.body.RelayState` depending on the binding. When the IdP starts the logout, Passport-SAML
-returns the IdP's `RelayState` in its `LogoutResponse`, as the specification requires.
+Your paths can be longer than 80 bytes, or you may want that protection. In both cases, store the
+path on the server under a short random key, and send the key as the `RelayState`.
 
-`RelayState` only comes back if the IdP received your request. If `entryPoint` is a link that starts
-an IdP-initiated login, rather than the IdP's single sign-on service URL (the `SingleSignOnService`
-location in its metadata), the IdP ignores the `AuthnRequest` and the `RelayState` along with it. In
-an IdP-initiated login, `req.body.RelayState` holds whatever the IdP is configured to send, if
-anything.
+Logout works in the same way:
+
+- **When you start the logout,** with `strategy.logout(req, callback)` or
+  `samlFallback: "logout-request"`, Passport-SAML reads `RelayState` from that request. It sends the
+  value with the `LogoutRequest`. The IdP returns it with its `LogoutResponse`. It is then in
+  `req.query.RelayState` or `req.body.RelayState`, depending on the binding.
+- **When the IdP starts the logout,** Passport-SAML returns the `RelayState` of the IdP with its
+  `LogoutResponse`, as the specification requires.
+
+The IdP can return your `RelayState` only if it received your request. Set `entryPoint` to the
+single sign-on service URL of the IdP, which is the `SingleSignOnService` location in its metadata.
+If `entryPoint` is a link that starts an IdP-initiated login, the IdP ignores the `AuthnRequest` and
+its `RelayState`. In an IdP-initiated login, `req.body.RelayState` contains the value that the IdP
+is configured to send, if there is one.
 
 ### generateServiceProviderMetadata( decryptionCert, signingCert )
 
-Generates your SP's metadata, which you can give to the IdP when you register your site. Serve it
-from a route:
+This method generates the metadata of your SP. You can give it to the IdP when you register your
+site. Add a route for it:
 
 ```javascript
 app.get("/metadata", (req, res) => {
@@ -392,19 +416,20 @@ app.get("/metadata", (req, res) => {
 });
 ```
 
-Pass `decryptionCert` when you configure `decryptionPvk`, and `signingCert` when you configure
-`privateKey`; otherwise pass `null` for `decryptionCert` and leave out `signingCert`. For details,
-see [Service provider metadata](https://github.com/node-saml/node-saml#service-provider-metadata) in
-the `node-saml` documentation.
+- `decryptionCert`: pass it if you configure `decryptionPvk`. If not, pass `null`.
+- `signingCert`: pass it if you configure `privateKey`. If not, leave it out.
 
-The `generateServiceProviderMetadata` method is also available on the `MultiSamlStrategy`, but needs
-an extra request and a callback argument
-(`generateServiceProviderMetadata(req, decryptionCert, signingCert, callback)`). It passes `req` to
-`getSamlOptions` to retrieve the correct configuration, then calls `callback(err, metadata)`.
+For details, see
+[Service provider metadata](https://github.com/node-saml/node-saml#service-provider-metadata) in the
+Node-SAML documentation.
+
+`MultiSamlStrategy` also has this method, but it needs a request and a callback:
+`generateServiceProviderMetadata(req, decryptionCert, signingCert, callback)`. It passes `req` to
+`getSamlOptions` to get the correct options. Then it calls `callback(err, metadata)`.
 
 ## Usage with Active Directory Federation Services
 
-Here is a configuration for ADFS:
+This is a configuration for ADFS:
 
 ```javascript
 const adfsOptions = {
@@ -418,81 +443,75 @@ const adfsOptions = {
 };
 ```
 
-ADFS needs a relying party trust for your service, with `issuer` as its identifier.
+In ADFS, create a relying party trust for your service. Use the value of `issuer` as its identifier.
 
-By default, ADFS signs only the assertion in its response, and Passport-SAML rejects a response
-whose outer `Response` element is not signed. Have ADFS sign both:
+By default, ADFS signs only the assertion in its response. Passport-SAML rejects a response if its
+outer `Response` element is not signed. Configure ADFS to sign both:
 
 ```powershell
 Set-AdfsRelyingPartyTrust -TargetName "<relying party name>" -SamlResponseSignature MessageAndAssertion
 ```
 
-If you can't change the relying party trust, set `wantAuthnResponseSigned: false` instead. The
-assertion's signature is still required.
+If you cannot change the relying party trust, set `wantAuthnResponseSigned: false` instead.
+Passport-SAML still requires the signature of the assertion.
 
-For more detailed instructions, see
+For more detailed instructions, see the
 [ADFS documentation](https://github.com/node-saml/passport-saml/wiki/How-to-use-with-ADFS).
 
 ## SLO (single logout)
 
-Passport-SAML has built in support for SLO from Node-SAML.
+Passport-SAML supports SLO through Node-SAML.
 
-Note: Fully functional IdP initiated SLO support is not provided out of the box. You have to inspect
-your use cases / implementation / deployment scenarios (location of IdP in respect to SP) and
-consider things / cases listed e.g. at issue(s)
+Note: Passport-SAML does not support every case of IdP-initiated SLO. It lets you prevent the answer
+"Success" to the IdP. It has no hooks or interfaces for IdP-initiated SLO that works in all
+conditions, so you must add what your application needs. This depends on your use cases, your
+implementation, and your deployment, such as the location of the IdP in relation to the SP. Issues
 [#221](https://github.com/node-saml/passport-saml/issues/221) and
-[#419](https://github.com/node-saml/passport-saml/issues/419). This library provides you a mechanism
-to veto "Success" result but it does not provide hooks/interfaces to implement support for IdP
-initiated SLO which would work under all circumstances. You have to do it yourself.
+[#419](https://github.com/node-saml/passport-saml/issues/419) describe some of the cases to
+consider.
 
 ## ChangeLog
 
-See [Releases](https://github.com/node-saml/passport-saml/releases) to find the changes that go into
-each release. Additionally, see the [CHANGELOG](./CHANGELOG.md).
+The [Releases](https://github.com/node-saml/passport-saml/releases) page and the
+[CHANGELOG](./CHANGELOG.md) list the changes in each release.
 
 ## FAQ
 
 ### Is there an example I can look at?
 
-Gerard Braad has provided an example app at <https://github.com/gbraad/passport-saml-example/>. It
-was written for passport-saml 1.x, so some of its option names have changed since; for example,
-`cert` is now `idpCert`. Use this README for the current options.
+Gerard Braad provides an example application at <https://github.com/gbraad/passport-saml-example/>.
+It was written for passport-saml 1.x, and some option names are different now. For example, `cert`
+is now `idpCert`. Use this README for the current options.
 
 ## Node Support Policy
 
-We only support [Long-Term Support](https://github.com/nodejs/Release) versions of Node.
+We support only [Long-Term Support](https://github.com/nodejs/Release) (LTS) versions of Node. Our
+time is limited, and support for LTS versions helps the most users.
 
-We specifically limit our support to LTS versions of Node, not because this package won't work on
-other versions, but because we have a limited amount of time, and supporting LTS offers the greatest
-return on that investment.
+This package may also work on newer versions of Node. It is less likely to work on older versions,
+because we use the features of the oldest LTS version that we support.
 
-It's possible this package will work correctly on newer versions of Node. It may even be possible to
-use this package on older versions of Node, though that's more unlikely as we'll make every effort
-to take advantage of features available in the oldest LTS version we support.
+When an LTS version of Node reaches its end of life, we remove it from the `engines` field in our
+`package.json`. This is a breaking change, so we publish a new major version of this package.
 
-As each Node LTS version reaches its end-of-life we will remove that version from the `node`
-`engines` property of our package's `package.json` file. Removing a Node version is considered a
-breaking change and will entail the publishing of a new major version of this package. We will not
-accept any requests to support an end-of-life version of Node. Any merge requests or issues
-supporting an end-of-life version of Node will be closed.
-
-We will accept code that allows this package to run on newer, non-LTS, versions of Node.
+We do not accept requests to support an end-of-life version of Node. We close any issue or pull
+request that asks for this. We accept code that makes this package run on newer versions of Node
+that are not LTS.
 
 ## Project History
 
-The project was started by @bergie in 2012 based on Michael Bosworth's
-[express-saml](https://github.com/bozzltron/express-saml) library. From 2014 - 2016, @ploer served
-as primary maintainer. @markstos served as the primary maintainer from 2017 till 2020 when he
-created the node-saml organization. With a goal to create a team of maintainers, invitations were
-sent to major contributors and fork authors to work together to maintain all the improvements in one
-place.
+@bergie started the project in 2012, based on the
+[express-saml](https://github.com/bozzltron/express-saml) library by Michael Bosworth. @ploer was
+the primary maintainer from 2014 to 2016, and @markstos from 2017 to 2020. In 2020, @markstos
+created the node-saml organization to build a team of maintainers. Major contributors and the
+authors of forks were invited, so that all the improvements could be maintained in one place.
 
-Since 2020, @cjbarth emerged as the primary maintainer, with major contributions from @gugu and
-@zoellner. Major updates from the team included rewriting the project in TypeScript and splitting
-off a `node-saml` module which can be used without Passport. Almost 100 other developers have
-contributed improvements to the project.
+Since 2020, @cjbarth has been the primary maintainer, with major contributions from @gugu and
+@zoellner. The team rewrote the project in TypeScript. It also moved the SAML code to a separate
+`node-saml` module, which you can use without Passport. Almost 100 other developers have contributed
+improvements.
 
-The project continues to be maintained by volunteers. Contributions small and large are welcome.
+Volunteers maintain the project. Small and large contributions are welcome.
 
 ## Past sponsors
 
