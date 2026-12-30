@@ -16,8 +16,8 @@ privately to that project only:
   created, read, or validated.
 - [xml-crypto](https://github.com/node-saml/xml-crypto/security/advisories/new): how an XML
   signature is created or checked.
-- Any other library: follow the security policy of that project. We do not fix or work around its
-  problems here.
+- Any other library: follow the security policy of that project. It is best to fix a problem in the
+  library that has it, because then everyone who uses that library gets the fix.
 
 Keep the report short. Describe one vulnerability in each report, and include:
 
