@@ -93,11 +93,10 @@ export class MultiSamlStrategy extends AbstractStrategy {
         get: (_target, name) => Reflect.get(Object.getPrototypeOf(options) ?? {}, name, options),
       },
     );
-    // The application can reuse and change `options`, so its own values are copied.
-    const samlConfig = mergeOptions<PassportSamlConfig & MultiStrategyConfig>(inherited, {
-      ...options,
-      getSamlOptions: options.getSamlOptions.bind(options),
-    });
+    // The application can reuse and change `options`, so its own values are copied. They replace
+    // the bound `getSamlOptions`, which is for one that is inherited.
+    const own = Object.assign({ getSamlOptions: options.getSamlOptions.bind(options) }, options);
+    const samlConfig = mergeOptions<PassportSamlConfig & MultiStrategyConfig>(inherited, own);
 
     super(samlConfig, signonVerify, logoutVerify);
     this._options = samlConfig;

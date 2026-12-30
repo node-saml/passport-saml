@@ -711,7 +711,9 @@ describe("Strategy()", function () {
   it("does not change MultiSamlStrategy if the application reuses its options object", async function () {
     const options: MultiStrategyConstructorConfig = {
       ...CONFIG,
-      getSamlOptions: (_req, done) => done(null),
+      getSamlOptions(_req, done) {
+        done(null, { issuer: this.issuer });
+      },
     };
     delete options.logoutUrl;
     const strategy = new MultiSamlStrategy(options, signonVerify, logoutVerify);
