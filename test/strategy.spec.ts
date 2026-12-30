@@ -88,8 +88,8 @@ function authenticate(
     strategy.redirect = (url) => resolve({ redirectedTo: new URL(url), sessionEnded });
     strategy.success = (user, info) => resolve({ user, info, sessionEnded });
     strategy.pass = () => resolve({ passedOn: true, sessionEnded });
-    strategy.fail = (_challenge: unknown, status?: number) =>
-      resolve({ failedWith: status, sessionEnded });
+    strategy.fail = (info: unknown, status?: number) =>
+      resolve({ failedWith: status, info, sessionEnded });
     strategy.error = reject;
     const received = {
       user: { name: "some user" },
@@ -126,7 +126,7 @@ function callbackResult<T>(start: (callback: (err: Error | null, result?: T) => 
   });
 }
 
-function startLogout(strategy: MultiSamlStrategy) {
+function startLogout(strategy: SamlStrategy | MultiSamlStrategy) {
   const request = { user: { nameID: "some user", nameIDFormat: "persistent" } };
   return callbackResult<string | null>((callback) =>
     strategy.logout(request as unknown as RequestWithUser, callback),
@@ -273,22 +273,18 @@ describe("Strategy()", function () {
       expect(redirectedTo?.searchParams.get("locale")).to.equal("fr");
     });
 
-    it("reports an error if entryPoint is not set", async function () {
-      const strategy = createStrategy({ entryPoint: undefined });
+    it("reports an error if neither logoutUrl nor entryPoint is set", async function () {
+      const strategy = createStrategy({ logoutUrl: undefined, entryPoint: undefined });
 
       expect(
         await errorFrom(authenticate(strategy, { user }, { samlFallback: "logout-request" })),
       ).to.equal("entryPoint is required");
     });
 
-    it("gives the callback of logout() an error if entryPoint is not set", async function () {
-      const strategy = createStrategy({ entryPoint: undefined });
+    it("gives the callback of logout() an error if neither logoutUrl nor entryPoint is set", async function () {
+      const strategy = createStrategy({ logoutUrl: undefined, entryPoint: undefined });
 
-      const err = await new Promise<Error | null>((resolve) => {
-        strategy.logout({ user } as unknown as RequestWithUser, resolve);
-      });
-
-      expect(err?.message).to.equal("entryPoint is required");
+      expect(await errorFrom(startLogout(strategy))).to.equal("entryPoint is required");
     });
 
     it("gives the callback of logout() a URL with the RelayState", async function () {
@@ -336,8 +332,8 @@ describe("Strategy()", function () {
       expect(redirectedTo?.searchParams.get("locale")).to.equal("fr");
     });
 
-    it("reports an error if entryPoint is not set, because it cannot be answered", async function () {
-      const strategy = createStrategy({ entryPoint: undefined });
+    it("reports an error if neither logoutUrl nor entryPoint is set", async function () {
+      const strategy = createStrategy({ logoutUrl: undefined, entryPoint: undefined });
 
       expect(
         await errorFrom(authenticate(strategy, redirectRequest(signed(LOGOUT_REQUEST)))),
@@ -567,7 +563,9 @@ describe("Strategy()", function () {
     });
 
     it("does not log in anyone if the verify function finds no user", async function () {
-      const strategy = createStrategy(options, { signon: (_profile, done) => done(null) });
+      const strategy = createStrategy(options, {
+        signon: (_profile, done) => done(null, undefined, { message: "Unknown user" }),
+      });
       const request = postRequest(
         "SAMLResponse",
         "signatures/valid/response.root-signed.assertion-unsigned.xml",
@@ -575,6 +573,7 @@ describe("Strategy()", function () {
 
       expect(await authenticate(strategy, request)).to.deep.equal({
         failedWith: 401,
+        info: { message: "Unknown user" },
         sessionEnded: false,
       });
     });
