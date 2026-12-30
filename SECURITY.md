@@ -28,6 +28,6 @@ private keys, personal data, or the SAML message of a real user.
 
 ## Denial of service
 
-Report it privately only if a few small requests, without a valid signature, can crash or hang the
-server. Open a public issue for any other denial of service, such as a request that is slow or uses
-too much memory. Your application must limit the size and rate of requests.
+Report it privately if a few small requests can crash or hang the server, even if they need a message
+with a valid signature. Open a public issue for any other performance problem. Your application must
+limit the size and rate of requests.
