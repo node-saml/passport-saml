@@ -1,6 +1,6 @@
 import type * as express from "express";
 import * as passport from "passport";
-import { Profile, SamlConfig } from "@node-saml/node-saml";
+import { Profile, SamlConfig, SamlConstructorConfig } from "@node-saml/node-saml";
 
 export interface AuthenticateOptions extends passport.AuthenticateOptions {
   samlFallback?: "login-request" | "logout-request";
@@ -36,18 +36,25 @@ export type VerifyWithoutRequest = (profile: Profile | null, done: VerifiedCallb
 
 export type PassportSamlConfig = SamlConfig & StrategyOptions;
 
-export type StrategyOptionsCallback = (
+/** A `PassportSamlConfig` in which `idpIssuer: false` chooses not to check the issuer. */
+export type PassportSamlConstructorConfig = SamlConstructorConfig & StrategyOptions;
+
+export type StrategyOptionsCallback<Config = PassportSamlConfig> = (
   err: Error | null,
-  samlOptions?: Partial<PassportSamlConfig>,
+  samlOptions?: Partial<Config>,
 ) => void;
 
-interface BaseMultiStrategyConfig {
-  getSamlOptions(req: express.Request, callback: StrategyOptionsCallback): void;
+interface BaseMultiStrategyConfig<Config = PassportSamlConfig> {
+  getSamlOptions(req: express.Request, callback: StrategyOptionsCallback<Config>): void;
 }
 
 export type MultiStrategyConfig = Partial<PassportSamlConfig> &
   StrategyOptions &
   BaseMultiStrategyConfig;
+
+/** A `MultiStrategyConfig` in which `idpIssuer: false` chooses not to check the issuer. */
+export type MultiStrategyConstructorConfig = Partial<PassportSamlConstructorConfig> &
+  BaseMultiStrategyConfig<PassportSamlConstructorConfig>;
 
 export class ErrorWithXmlStatus extends Error {
   constructor(
