@@ -1,16 +1,16 @@
 ---
 name: Feature request
-about: Something the library should do and doesn't
+about: Something that the library should do, but does not do
 title: ""
 labels: enhancement
 assignees: ""
 ---
 
-<!-- Keep it to a few sentences. The problem matters more than the design. -->
+<!-- Write only a few sentences. The problem is more important than the design. -->
 
 ## Problem
 
-<!-- What you can't do today, and the identity provider or system that needs it. -->
+<!-- What you cannot do today, and the identity provider or system that needs it. -->
 
 ## Proposal
 
@@ -18,4 +18,4 @@ assignees: ""
 
 ## SAML specification
 
-<!-- The document, section, and link that describe it, or "not covered". -->
+<!-- The document, section, and link that describe it, or "not covered". Start from https://www.oasis-open.org/standard/saml/ -->

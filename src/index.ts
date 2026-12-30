@@ -6,7 +6,9 @@ import type {
   VerifyWithRequest,
   VerifyWithoutRequest,
   MultiStrategyConfig,
+  MultiStrategyConstructorConfig,
   PassportSamlConfig,
+  PassportSamlConstructorConfig,
 } from "./types";
 
 export * from "@node-saml/node-saml";
@@ -19,5 +21,7 @@ export {
   VerifyWithRequest,
   VerifyWithoutRequest,
   MultiStrategyConfig,
+  MultiStrategyConstructorConfig,
   PassportSamlConfig,
+  PassportSamlConstructorConfig,
 };

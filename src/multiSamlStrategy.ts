@@ -3,8 +3,10 @@ import type { Request } from "express";
 import {
   AuthenticateOptions,
   MultiStrategyConfig,
+  MultiStrategyConstructorConfig,
   RequestWithUser,
   PassportSamlConfig,
+  PassportSamlConstructorConfig,
   VerifyWithoutRequest,
   VerifyWithRequest,
 } from "./types";
@@ -16,7 +18,7 @@ import { SAML, ValidateInResponseTo } from "@node-saml/node-saml";
 function missingSharedCacheError(
   req: Request,
   options: AuthenticateOptions,
-  samlOptions: Partial<PassportSamlConfig>,
+  samlOptions: Partial<PassportSamlConstructorConfig>,
 ): Error | undefined {
   if (samlOptions.cacheProvider != null) {
     return undefined;
@@ -52,31 +54,50 @@ function missingSharedCacheError(
   );
 }
 
+// Not `{ ...defaults, ...config }`, which loses the getters if `config` is a class instance.
+function mergeOptions<T extends object>(defaults: object, config: object): T {
+  return new Proxy(config, {
+    get(target, name) {
+      const value = Reflect.get(target, name);
+      const isSet = value !== undefined || Object.prototype.hasOwnProperty.call(target, name);
+      return isSet ? value : Reflect.get(defaults, name);
+    },
+  }) as T;
+}
+
 export class MultiSamlStrategy extends AbstractStrategy {
   static readonly newSamlProviderOnConstruct = false;
   _options: PassportSamlConfig & MultiStrategyConfig;
 
   constructor(
-    options: MultiStrategyConfig,
+    options: MultiStrategyConstructorConfig,
     signonVerify: VerifyWithRequest,
     logoutVerify: VerifyWithRequest,
   );
   constructor(
-    options: MultiStrategyConfig,
+    options: MultiStrategyConstructorConfig,
     signonVerify: VerifyWithoutRequest,
     logoutVerify: VerifyWithoutRequest,
   );
-  constructor(options: MultiStrategyConfig, signonVerify: never, logoutVerify: never) {
+  constructor(options: MultiStrategyConstructorConfig, signonVerify: never, logoutVerify: never) {
     if (!options || typeof options.getSamlOptions !== "function") {
       throw new Error("Please provide a getSamlOptions function");
     }
 
+    const inherited = new Proxy(
+      {},
+      {
+        get: (_target, name) => Reflect.get(Object.getPrototypeOf(options) ?? {}, name, options),
+      },
+    );
+    // The application can reuse and change `options`, so its own values are copied. They replace
+    // the bound `getSamlOptions`, which is for one that is inherited.
+    const own = Object.assign({ getSamlOptions: options.getSamlOptions.bind(options) }, options);
+
     // Force the type on this since we've disabled `newOnConstruct`
     // so the `SAML` constructor will not be called at this time
     // and there are defaults for all `strategy`-required options.
-    const samlConfig = {
-      ...options,
-    } as PassportSamlConfig & MultiStrategyConfig;
+    const samlConfig = mergeOptions<PassportSamlConfig & MultiStrategyConfig>(inherited, own);
 
     super(samlConfig, signonVerify, logoutVerify);
     this._options = samlConfig;
@@ -88,19 +109,16 @@ export class MultiSamlStrategy extends AbstractStrategy {
         return this.error(err);
       }
 
-      const cacheError = missingSharedCacheError(req, options, {
-        ...this._options,
-        ...samlOptions,
-      });
-      if (cacheError != null) {
-        return this.error(cacheError);
-      }
-
       // `getSamlOptions` may call back from a callback of its own, where a throw would escape
       // passport and crash the process, so an invalid configuration is reported instead.
       let samlService: SAML;
       try {
-        samlService = new SAML({ ...this._options, ...samlOptions });
+        const samlConfig = mergeOptions<PassportSamlConfig>(this._options, samlOptions ?? {});
+        const cacheError = missingSharedCacheError(req, options, samlConfig);
+        if (cacheError != null) {
+          throw cacheError;
+        }
+        samlService = new SAML(samlConfig);
       } catch (error) {
         return this.error(error as Error);
       }
@@ -121,7 +139,7 @@ export class MultiSamlStrategy extends AbstractStrategy {
 
       let samlService: SAML;
       try {
-        samlService = new SAML(Object.assign({}, this._options, samlOptions));
+        samlService = new SAML(mergeOptions<PassportSamlConfig>(this._options, samlOptions ?? {}));
       } catch (error) {
         return callback(error as Error);
       }
@@ -149,7 +167,9 @@ export class MultiSamlStrategy extends AbstractStrategy {
       // The callback is called outside the `try`, so a throw from it is not reported to it again.
       let metadata: string;
       try {
-        const samlService = new SAML(Object.assign({}, this._options, samlOptions));
+        const samlService = new SAML(
+          mergeOptions<PassportSamlConfig>(this._options, samlOptions ?? {}),
+        );
         const strategy = Object.assign({}, this, { _saml: samlService });
         Object.setPrototypeOf(strategy, this);
         metadata = this._generateServiceProviderMetadata.call(

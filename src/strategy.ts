@@ -1,8 +1,8 @@
 import { Strategy as PassportStrategy } from "passport-strategy";
 import { strict as assert } from "assert";
-import * as url from "url";
+import * as querystring from "querystring";
 import { Profile, SAML } from "@node-saml/node-saml";
-import { PassportSamlConfig } from "./types";
+import { PassportSamlConstructorConfig } from "./types";
 import {
   AuthenticateOptions,
   RequestWithUser,
@@ -23,16 +23,16 @@ export abstract class AbstractStrategy extends PassportStrategy {
   _passReqToCallback?: boolean;
 
   constructor(
-    options: PassportSamlConfig,
+    options: PassportSamlConstructorConfig,
     signonVerify: VerifyWithRequest,
     logoutVerify: VerifyWithRequest,
   );
   constructor(
-    options: PassportSamlConfig,
+    options: PassportSamlConstructorConfig,
     signonVerify: VerifyWithoutRequest,
     logoutVerify: VerifyWithoutRequest,
   );
-  constructor(options: PassportSamlConfig, signonVerify: never, logoutVerify: never) {
+  constructor(options: PassportSamlConstructorConfig, signonVerify: never, logoutVerify: never) {
     super();
     if (typeof options === "function") {
       throw new Error("Mandatory SAML options missing");
@@ -64,21 +64,17 @@ export abstract class AbstractStrategy extends PassportStrategy {
     }
 
     options.samlFallback = options.samlFallback || "login-request";
-    const isRedirectBinding = Boolean(req.query?.SAMLResponse || req.query?.SAMLRequest);
     const validateCallback = async ({
       profile,
       loggedOut,
+      relayState,
     }: {
       profile: Profile | null;
       loggedOut: boolean;
+      relayState?: string;
     }) => {
       if (loggedOut) {
         if (profile != null) {
-          // Echo the RelayState from where its binding carries it, before a verifier given `req`
-          // can change it. SAML 2.0 Bindings, sections 3.4.3 and 3.5.3.
-          // https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf
-          const RelayState = isRedirectBinding ? req.query.RelayState : req.body.RelayState;
-
           // When logging out a user, use the consumer's `validate` function to check that
           // the `profile` associated with the logout request resolves to the same user
           // as the `profile` associated with the current session.
@@ -100,7 +96,7 @@ export abstract class AbstractStrategy extends PassportStrategy {
             } else {
               this._saml.getLogoutResponseUrl(
                 profile,
-                RelayState,
+                relayState ?? "",
                 options,
                 userMatch,
                 redirectIfSuccess,
@@ -173,10 +169,25 @@ export abstract class AbstractStrategy extends PassportStrategy {
       }
     };
 
-    if (isRedirectBinding) {
-      const originalQuery = url.parse(req.url).query ?? "";
+    if (req.query?.SAMLResponse || req.query?.SAMLRequest) {
+      // Sliced, not parsed: a URL parser can re-encode the bytes the signature covers.
+      const queryStart = req.url.indexOf("?");
+      const originalQuery = queryStart === -1 ? "" : req.url.slice(queryStart + 1);
+      const received = querystring.parse(originalQuery, "&", "=", { maxKeys: 0 });
+      // The default parser of Express 4 reads `[RelayState]` as `RelayState`, which no signature
+      // covers. Check this before validation, which uses up the ID of the logout request that a
+      // response answers.
+      for (const name of ["RelayState", "Signature"]) {
+        if (req.query[name] != null && req.query[name] !== received[name]) {
+          return this.error(
+            new Error(`The parsed query has a ${name} that the query string does not`),
+          );
+        }
+      }
+      // 6.0.0 rejects an unsigned message. Until then, accept one unless the application chose.
+      this._saml.options.allowUnsignedRedirectLogout ??= true;
       this._saml
-        .validateRedirectAsync(req.query, originalQuery)
+        .validateRedirectAsync(originalQuery)
         .then(validateCallback)
         .catch((err) => this.error(err));
     } else if (req.body?.SAMLResponse) {
@@ -187,7 +198,10 @@ export abstract class AbstractStrategy extends PassportStrategy {
     } else if (req.body?.SAMLRequest) {
       this._saml
         .validatePostRequestAsync(req.body)
-        .then(validateCallback)
+        // Read before a verify function that is given `req` can change it.
+        // SAML 2.0 Bindings, section 3.5.3
+        // https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf
+        .then((result) => validateCallback({ ...result, relayState: req.body.RelayState }))
         .catch((err) => this.error(err));
     } else {
       const requestHandler = {
@@ -199,14 +213,13 @@ export abstract class AbstractStrategy extends PassportStrategy {
 
             const RelayState =
               (req.query && req.query.RelayState) || (req.body && req.body.RelayState);
-            const host = req.headers && req.headers.host;
             if (this._saml.options.authnRequestBinding === "HTTP-POST") {
-              const data = await this._saml.getAuthorizeFormAsync(RelayState, host);
+              const data = await this._saml.getAuthorizeFormAsync(RelayState, options);
               const res = req.res;
               res?.send(data);
             } else {
               // Defaults to HTTP-Redirect
-              this.redirect(await this._saml.getAuthorizeUrlAsync(RelayState, host, options));
+              this.redirect(await this._saml.getAuthorizeUrlAsync(RelayState, options));
             }
           } catch (err) {
             this.error(err as Error);

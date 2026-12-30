@@ -1,18 +1,18 @@
 <!--
-Keep this short enough to read in a minute. The title goes in the changelog: say what changes for
-someone using the library.
+Keep this short, so that a person can read it in one minute. The title goes in the changelog. Say what
+changes for a user of the library.
 
-Delete any section that doesn't apply. Leave out what the diff and CI already show: a tour of the
-files, a list of the tests, how you found the problem.
+Delete any section that does not apply. Do not describe each file, list the tests, or say how you found
+the problem. The diff and CI already show what changed.
 -->
 
 ## Problem
 
-<!-- What goes wrong or can't be done, and who it affects. One to three sentences. "Fixes #123" if there is an issue. -->
+<!-- What goes wrong or is not possible, and who it affects. Write one to three sentences. "Fixes #123" if there is an issue. -->
 
 ## Change
 
-<!-- What the library does differently now. Add a reason only for a choice a reviewer would question. -->
+<!-- What the library does differently now. Give a reason only for a choice that a reviewer would question. If it changes a login or a logout, say which of these it affects: `Strategy`, `MultiSamlStrategy`, the Redirect binding, the POST binding, logouts that the SP starts, logouts that the IdP starts. -->
 
 ## Compatibility
 
@@ -20,7 +20,7 @@ files, a list of the tests, how you found the problem.
 
 ## SAML specification
 
-<!-- The document, section, and link that this follows. -->
+<!-- The document, section, and link that this follows. Start from https://www.oasis-open.org/standard/saml/ -->
 
 ## Checklist
 
