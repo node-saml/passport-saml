@@ -348,6 +348,53 @@ describe("Strategy()", function () {
       ).to.equal("The user database is down");
     });
 
+    it("is not answered with success if the session cannot be ended", async function () {
+      const request = {
+        ...redirectRequest(signed(LOGOUT_REQUEST)),
+        logout: (done: (err: Error) => void) => {
+          setTimeout(() => done(new Error("The session store is down")), 50);
+        },
+      };
+
+      expect(await errorFrom(authenticate(createStrategy(), request))).to.equal(
+        "The session store is down",
+      );
+    });
+
+    it("is not answered with success if a wrapper around logout() passes on an error", async function () {
+      const request = {
+        ...redirectRequest(signed(LOGOUT_REQUEST)),
+        logout: (...args: ((err: Error) => void)[]) => {
+          setTimeout(() => args[0](new Error("The session store is down")), 50);
+        },
+      };
+
+      expect(await errorFrom(authenticate(createStrategy(), request))).to.equal(
+        "The session store is down",
+      );
+    });
+
+    it("is answered if the application's logout() returns a promise and takes no callback", async function () {
+      const request = { ...redirectRequest(signed(LOGOUT_REQUEST)), logout: async () => {} };
+
+      const { redirectedTo } = await authenticate(createStrategy(), request);
+
+      expect(redirectedTo?.searchParams.has("SAMLResponse")).to.equal(true);
+    });
+
+    it("is not answered with success if the application's logout() returns a promise that rejects", async function () {
+      const request = {
+        ...redirectRequest(signed(LOGOUT_REQUEST)),
+        logout: async () => {
+          throw new Error("The session store is down");
+        },
+      };
+
+      expect(await errorFrom(authenticate(createStrategy(), request))).to.equal(
+        "The session store is down",
+      );
+    });
+
     it("is answered without a RelayState that only the body has", async function () {
       const request = {
         ...redirectRequest(signed(LOGOUT_REQUEST)),

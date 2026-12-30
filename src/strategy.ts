@@ -89,6 +89,21 @@ export abstract class AbstractStrategy extends PassportStrategy {
               userMatch = false;
             }
 
+            // Also if the users do not match, because the same user can fail that comparison, such as after a
+            // change to the account.
+            await new Promise((resolve, reject) => {
+              const ended: unknown = req.logout((err) => {
+                if (err) {
+                  return reject(err);
+                }
+                resolve(undefined);
+              });
+              // `@fastify/passport` returns a promise and never calls the callback.
+              if (req.logout.length === 0 && ended instanceof Promise) {
+                resolve(ended);
+              }
+            });
+
             if (this._saml == null) {
               return this.error(
                 new Error("Can't get logout response URL without a SAML provider defined."),
@@ -102,16 +117,6 @@ export abstract class AbstractStrategy extends PassportStrategy {
                 redirectIfSuccess,
               );
             }
-
-            // Log out the current user no matter if we can verify the logged in user === logout requested user
-            await new Promise((resolve, reject) => {
-              req.logout((err) => {
-                if (err) {
-                  return reject(err);
-                }
-                resolve(undefined);
-              });
-            });
           };
 
           let logoutUser: User | undefined;
