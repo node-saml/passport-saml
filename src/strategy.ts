@@ -89,7 +89,8 @@ export abstract class AbstractStrategy extends PassportStrategy {
               userMatch = false;
             }
 
-            // Log out the current user no matter if we can verify the logged in user === logout requested user
+            // Also if the users do not match, because the same user can fail that comparison, such as after a
+            // change to the account.
             await new Promise((resolve, reject) => {
               const ended: unknown = req.logout((err) => {
                 if (err) {
