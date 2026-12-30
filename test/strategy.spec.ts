@@ -369,6 +369,19 @@ describe("Strategy()", function () {
       expect(redirectedTo?.searchParams.has("SAMLResponse")).to.equal(true);
     });
 
+    it("is not answered with success if the application's logout() returns a promise that rejects", async function () {
+      const request = {
+        ...redirectRequest(signed(LOGOUT_REQUEST)),
+        logout: async () => {
+          throw new Error("The session store is down");
+        },
+      };
+
+      expect(await errorFrom(authenticate(createStrategy(), request))).to.equal(
+        "The session store is down",
+      );
+    });
+
     it("is answered without a RelayState that only the body has", async function () {
       const request = {
         ...redirectRequest(signed(LOGOUT_REQUEST)),
