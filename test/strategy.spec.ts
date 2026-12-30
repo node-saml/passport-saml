@@ -361,6 +361,14 @@ describe("Strategy()", function () {
       );
     });
 
+    it("is answered if the application's logout() returns a promise and takes no callback", async function () {
+      const request = { ...redirectRequest(signed(LOGOUT_REQUEST)), logout: async () => {} };
+
+      const { redirectedTo } = await authenticate(createStrategy(), request);
+
+      expect(redirectedTo?.searchParams.has("SAMLResponse")).to.equal(true);
+    });
+
     it("is answered without a RelayState that only the body has", async function () {
       const request = {
         ...redirectRequest(signed(LOGOUT_REQUEST)),
