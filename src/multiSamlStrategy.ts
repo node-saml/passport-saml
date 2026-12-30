@@ -87,9 +87,12 @@ export class MultiSamlStrategy extends AbstractStrategy {
     // Force the type on this since we've disabled `newOnConstruct`
     // so the `SAML` constructor will not be called at this time
     // and there are defaults for all `strategy`-required options.
-    const inherited = new Proxy(options, {
-      get: (target, name) => Reflect.get(Object.getPrototypeOf(target) ?? {}, name, target),
-    });
+    const inherited = new Proxy(
+      {},
+      {
+        get: (_target, name) => Reflect.get(Object.getPrototypeOf(options) ?? {}, name, options),
+      },
+    );
     // The application can reuse and change `options`, so its own values are copied.
     const samlConfig = mergeOptions<PassportSamlConfig & MultiStrategyConfig>(inherited, {
       ...options,

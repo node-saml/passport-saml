@@ -660,6 +660,19 @@ describe("Strategy()", function () {
       );
     });
 
+    it("do not include a getter that is not an option, so it can throw", async function () {
+      class ProviderWithTenant extends Provider {
+        get tenant(): string {
+          throw new Error("The tenant is not loaded");
+        }
+      }
+      const strategy = createMultiSamlStrategy(new ProviderWithTenant());
+
+      const { redirectedTo } = await authenticate(strategy, loginStart);
+
+      expect(redirectedTo?.searchParams.has("SAMLRequest")).to.equal(true);
+    });
+
     it("report the error of a getter that throws", async function () {
       class FailingProvider {
         get idpIssuer(): string {
