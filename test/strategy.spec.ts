@@ -9,6 +9,7 @@ import type { Request } from "express";
 import { AbstractStrategy, MultiSamlStrategy, Strategy as SamlStrategy } from "../src";
 import {
   AuthenticateOptions,
+  MultiStrategyConfig,
   MultiStrategyConstructorConfig,
   PassportSamlConstructorConfig,
   RequestWithUser,
@@ -706,6 +707,18 @@ describe("Strategy()", function () {
 
     // Without a logoutUrl, node-saml uses the entryPoint.
     expect(url).to.match(/^https:\/\/idp\.example\.com\/sso\?/);
+  });
+
+  it("lets the options of MultiSamlStrategy be an object without a prototype", async function () {
+    // `import * as options from "./saml-config.js"` gives an application such an object.
+    const options: MultiStrategyConstructorConfig = Object.assign(Object.create(null), CONFIG, {
+      getSamlOptions: ((_req, done) => done(null)) as MultiStrategyConfig["getSamlOptions"],
+    });
+    const strategy = new MultiSamlStrategy(options, signonVerify, logoutVerify);
+
+    const { redirectedTo } = await authenticate(strategy, { query: {} });
+
+    expect(redirectedTo?.href).to.match(/^https:\/\/idp\.example\.com\/sso\?/);
   });
 
   it("does not change MultiSamlStrategy if the application reuses its options object", async function () {
