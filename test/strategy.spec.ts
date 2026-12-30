@@ -550,16 +550,18 @@ describe("Strategy()", function () {
 
     it("gives the application the info from the verify function", async function () {
       const strategy = createStrategy(options, {
-        signon: (_profile, done) => done(null, {}, { message: "Welcome back" }),
+        signon: (_profile, done) => done(null, { name: "vincent" }, { message: "Welcome back" }),
       });
       const request = postRequest(
         "SAMLResponse",
         "signatures/valid/response.root-signed.assertion-unsigned.xml",
       );
 
-      const { info } = await authenticate(strategy, request);
-
-      expect(info).to.deep.equal({ message: "Welcome back" });
+      expect(await authenticate(strategy, request)).to.deep.equal({
+        user: { name: "vincent" },
+        info: { message: "Welcome back" },
+        sessionEnded: false,
+      });
     });
 
     it("does not log in anyone if the verify function finds no user", async function () {
