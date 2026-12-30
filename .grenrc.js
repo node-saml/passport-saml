@@ -20,8 +20,9 @@ module.exports = {
   commitNotes: {
     // Merged from a private advisory, so it has no pull request.
     "8b7e3f5a91": {
-      title: "Refuse a signature if the message has more than one root element (CVE-2022-39299)",
-      labels: ["security"],
+      title:
+        "Refuse the signature of a response that has more than one root element (CVE-2022-39299)",
+      labels: ["bug", "security"],
       url: "https://github.com/node-saml/passport-saml/security/advisories/GHSA-m974-647v-whv7",
       text: "GHSA-m974-647v-whv7",
     },
@@ -61,7 +62,7 @@ module.exports = {
     "Minor Changes": ["enhancement"],
     Deprecations: ["deprecation"],
     Dependencies: ["dependencies"],
-    "Bug Fixes": ["bug", "security"],
+    "Bug Fixes": ["bug"],
     Documentation: ["documentation"],
     Tests: ["tests"],
     "Technical Tasks": ["chore"],
