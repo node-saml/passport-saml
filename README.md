@@ -235,8 +235,8 @@ login at the IdP, the IdP ignores your request and its `RelayState`. In a login 
 ### Single logout (SLO)
 
 Set `logoutUrl` to the logout URL of the IdP. The default is `entryPoint`. Many IdPs accept only
-signed logout messages. To sign yours, set `privateKey` and `signatureAlgorithm`. See [Security and
-signatures][signatures].
+signed logout messages. To sign yours, set `privateKey`, `signatureAlgorithm`, and
+`digestAlgorithm`. See [Security and signatures][signatures].
 
 The IdP sends its logout messages to your site with the Redirect binding, the POST binding, or both.
 Add a route for each binding that your IdP uses. Register the URL with the IdP, and set
@@ -311,7 +311,7 @@ application, and does not answer the IdP.
 
 - **When you start the logout,** Passport-SAML reads `RelayState` from the query string or the form
   body of that request. The IdP returns it to the callback route, in `req.query.RelayState` or
-  `req.body.RelayState`. It is untrusted input there too.
+  `req.body.RelayState`. Treat it as untrusted input there too.
 - **When the IdP starts the logout,** Passport-SAML returns the `RelayState` of the IdP with its
   answer, as the specification requires.
 
