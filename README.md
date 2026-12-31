@@ -89,29 +89,33 @@ const samlStrategy = new SamlStrategy(
     validateInResponseTo: "always", // accept only a response to a request that this app sent
     rejectReplayedAssertions: true, // accept each assertion only once
   },
-  // Login: return the user that the IdP authenticated
-  async (profile, done) => {
-    try {
-      done(null, await findUserByEmail(profile.email));
-    } catch (err) {
-      done(err);
-    }
-  },
-  // Logout: return the user that the IdP is logging out
-  async (profile, done) => {
-    try {
-      done(null, await findUserByNameID(profile.nameID));
-    } catch (err) {
-      done(err);
-    }
-  },
+  verifyLogin,
+  verifyLogout,
 );
 
 passport.use(samlStrategy);
+
+// Return the user that the IdP authenticated
+async function verifyLogin(profile, done) {
+  try {
+    done(null, await findUserByEmail(profile.email));
+  } catch (err) {
+    done(err);
+  }
+}
+
+// Return the user that the IdP is logging out
+async function verifyLogout(profile, done) {
+  try {
+    done(null, await findUserByNameID(profile.nameID));
+  } catch (err) {
+    done(err);
+  }
+}
 ```
 
 The strategy needs two verify functions. Replace `findUserByEmail()` and `findUserByNameID()` with
-your own functions that find a user. They must return `null` if there is no such user.
+your own functions that find a user.
 
 - **The login verify function** receives a `profile` with the `nameID` and the attributes from the
   SAML assertion. `profile.email` comes from an `email` or `mail` attribute, if the IdP sends one.
@@ -193,17 +197,11 @@ The IdP posts the value to your callback URL with the `SAMLResponse`. You can re
 anyone can change it before it reaches you. If you redirect to it without a check, your callback
 becomes an
 [open redirect](https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html).
-For example, redirect to it only if it is a path on your own site:
+For example, redirect to it only if it is a path on your own site. In the callback route above,
+change the redirect:
 
 ```javascript
-app.post(
-  "/login/callback",
-  express.urlencoded({ extended: false }),
-  passport.authenticate("saml", { failureRedirect: "/" }),
-  (req, res) => {
-    res.redirect(localPathOr(req.body.RelayState, "/"));
-  },
-);
+res.redirect(localPathOr(req.body.RelayState, "/"));
 
 // Returns `value` if it is a path on this site; otherwise `fallback`.
 function localPathOr(value, fallback) {
@@ -313,7 +311,8 @@ application, and does not answer the IdP.
   body of that request. The IdP returns it to the callback route, in `req.query.RelayState` or
   `req.body.RelayState`. Treat it as untrusted input there too.
 - **When the IdP starts the logout,** Passport-SAML returns the `RelayState` of the IdP with its
-  answer, as the specification requires.
+  answer, as the specification requires. Do not set `RelayState` in `additionalParams` or
+  `additionalLogoutParams`, because that replaces the value of the IdP.
 
 #### Unsigned logout messages
 
@@ -379,7 +378,7 @@ passport.use(
         }
       },
     },
-    verifyLogin, // the same two verify functions as for `Strategy`
+    verifyLogin, // the same verify functions as in "Create a strategy"
     verifyLogout,
   ),
 );
