@@ -43,9 +43,6 @@ based on [SimpleSAMLphp](https://simplesamlphp.org/), and
 
 ![workos](https://github.com/workos.png?size=30) [workos](https://github.com/workos)
 
-Past sponsor: ![stytchauth](https://github.com/stytchauth.png?size=30)
-[stytchauth](https://github.com/stytchauth)
-
 ## Installation
 
 ```shell
@@ -544,6 +541,10 @@ the project.
 
 The [Releases](https://github.com/node-saml/passport-saml/releases) page and the
 [CHANGELOG](./CHANGELOG.md) list the changes in each release.
+
+## Past sponsors
+
+![stytchauth](https://github.com/stytchauth.png?size=30) [stytchauth](https://github.com/stytchauth)
 
 ## Copyright notices
 
