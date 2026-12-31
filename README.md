@@ -516,9 +516,12 @@ The `engines` field in [`package.json`](package.json) is the definitive statemen
 support. When an LTS version of Node reaches its end of life, we remove it from that field. This is
 a breaking change, so we publish a new major version of this package.
 
-We do not accept requests to support an end-of-life version of Node. We close any issue or pull
-request that asks for this. We accept code that makes this package run on newer versions of Node
-that are not LTS.
+We do not add support for an end-of-life version of Node to the current major version. We close any
+issue or pull request that asks for this. We accept code that makes this package run on newer
+versions of Node that are not LTS.
+
+Older major versions of this package support older versions of Node. We do not work on them
+ourselves, but we may accept a pull request that fixes a problem in one of them.
 
 ## Contributing
 
