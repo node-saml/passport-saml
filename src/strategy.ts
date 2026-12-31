@@ -75,17 +75,20 @@ export abstract class AbstractStrategy extends PassportStrategy {
     }) => {
       if (loggedOut) {
         if (profile != null) {
+          // Read before a verify function that is given `req` can change it.
+          const currentUser = req.user;
+
           // When logging out a user, use the consumer's `validate` function to check that
           // the `profile` associated with the logout request resolves to the same user
           // as the `profile` associated with the current session.
           const verified = async (logoutUser?: User) => {
             // Two missing users would compare as equal.
-            let userMatch = Boolean(req.user);
+            let userMatch = Boolean(currentUser);
             try {
               // Check to see if we are logging out the user that is currently logged in to craft a proper IdP response
               // It is up to the caller to return the same `User` as we have currently recorded as logged in for a successful logout
 
-              assert.deepStrictEqual(req.user, logoutUser);
+              assert.deepStrictEqual(currentUser, logoutUser);
             } catch {
               userMatch = false;
             }
