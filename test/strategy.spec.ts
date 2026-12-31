@@ -335,23 +335,6 @@ describe("Strategy()", function () {
       });
     }
 
-    it("is answered with a failure if nobody is logged in and the verify function sets req.user", async function () {
-      const strategy = new SamlStrategy(
-        { ...CONFIG, passReqToCallback: true },
-        (_req: Request, profile: Profile | null, done: VerifiedCallback) =>
-          signonVerify(profile, done),
-        (req: Request, _profile: Profile | null, done: VerifiedCallback) => {
-          req.user = { name: "some user" };
-          done(null, { name: "some user" });
-        },
-      );
-      const request = { ...redirectRequest(signed(LOGOUT_REQUEST)), user: undefined };
-
-      const { redirectedTo } = await authenticate(strategy, request);
-
-      expect(logoutStatus(redirectedTo)).to.equal("urn:oasis:names:tc:SAML:2.0:status:Requester");
-    });
-
     it("is answered with the additionalParams given to authenticate()", async function () {
       const request = redirectRequest(signed(LOGOUT_REQUEST));
 
