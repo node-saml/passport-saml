@@ -650,6 +650,29 @@ describe("Strategy()", function () {
     });
   });
 
+  describe("a request with two SAML messages", function () {
+    const logoutRequest = postRequest("SAMLRequest", "logout_request_with_good_signature.xml");
+
+    it("is rejected if one is in the query string and one is in the body", async function () {
+      const request = { ...redirectRequest(signed(LOGOUT_REQUEST)), body: logoutRequest.body };
+
+      expect(await errorFrom(authenticate(createStrategy(), request))).to.equal(
+        "The request has more than one SAML message",
+      );
+    });
+
+    it("is rejected if both are in the body", async function () {
+      const request = {
+        ...logoutRequest,
+        body: { ...logoutRequest.body, SAMLResponse: "another message" },
+      };
+
+      expect(await errorFrom(authenticate(createStrategy(), request))).to.equal(
+        "The request has more than one SAML message",
+      );
+    });
+  });
+
   describe("options from MultiSamlStrategy", function () {
     it("accept an unsigned logout if allowUnsignedRedirectLogout is not set", async function () {
       const strategy = createMultiSamlStrategy({});
