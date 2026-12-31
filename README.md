@@ -289,7 +289,7 @@ these steps:
 
 1. It compares the user that you return with `req.user`, using `assert.deepStrictEqual`.
 2. It calls `req.logout()` to end the current session, even if the users do not match.
-3. It answers the IdP. The logout succeeded only if the users match.
+3. It answers the IdP. The logout succeeded only if a user is logged in and the users match.
 
 If the logout verify function or `req.logout()` reports an error, Passport-SAML reports it to your
 application, and does not answer the IdP.

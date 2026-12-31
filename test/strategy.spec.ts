@@ -321,6 +321,15 @@ describe("Strategy()", function () {
       expect(sessionEnded).to.equal(true);
     });
 
+    it("is answered with a failure if nobody is logged in and the verify function finds no user", async function () {
+      const strategy = createStrategy({}, { logout: (_profile, done) => done(null) });
+      const request = { ...redirectRequest(signed(LOGOUT_REQUEST)), user: undefined };
+
+      const { redirectedTo } = await authenticate(strategy, request);
+
+      expect(logoutStatus(redirectedTo)).to.equal("urn:oasis:names:tc:SAML:2.0:status:Requester");
+    });
+
     it("is answered with the additionalParams given to authenticate()", async function () {
       const request = redirectRequest(signed(LOGOUT_REQUEST));
 
