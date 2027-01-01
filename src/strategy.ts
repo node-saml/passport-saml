@@ -174,12 +174,15 @@ export abstract class AbstractStrategy extends PassportStrategy {
       }
     };
 
-    const messages = [
-      req.query?.SAMLRequest,
-      req.query?.SAMLResponse,
-      req.body?.SAMLRequest,
-      req.body?.SAMLResponse,
-    ].filter(Boolean);
+    // A repeated parameter is an array, which `concat` flattens.
+    const messages = ([] as unknown[])
+      .concat(
+        req.query?.SAMLRequest,
+        req.query?.SAMLResponse,
+        req.body?.SAMLRequest,
+        req.body?.SAMLResponse,
+      )
+      .filter(Boolean);
     if (messages.length > 1) {
       return this.error(new Error("The request has more than one SAML message"));
     }

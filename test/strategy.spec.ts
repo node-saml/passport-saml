@@ -661,6 +661,23 @@ describe("Strategy()", function () {
       );
     });
 
+    it("is rejected if Express 4 reads `[SAMLRequest]` as a second SAMLRequest", async function () {
+      const request = redirectRequestWithBrackets(signed(LOGOUT_REQUEST), "SAMLRequest", "another");
+
+      expect(await errorFrom(authenticate(createStrategy(), request))).to.equal(
+        "The request has more than one SAML message",
+      );
+    });
+
+    it("is rejected if the body has the same parameter twice", async function () {
+      const { SAMLRequest } = logoutRequest.body;
+      const request = { ...logoutRequest, body: { SAMLRequest: [SAMLRequest, "another"] } };
+
+      expect(await errorFrom(authenticate(createStrategy(), request))).to.equal(
+        "The request has more than one SAML message",
+      );
+    });
+
     it("is rejected if both are in the body", async function () {
       const request = {
         ...logoutRequest,
